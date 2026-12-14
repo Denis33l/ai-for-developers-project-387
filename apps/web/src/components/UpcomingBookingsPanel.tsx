@@ -3,7 +3,7 @@ import type { Booking } from "@app/api-client";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { Button } from "@/components/ui/button";
-import { formatMoscowDateTime, formatMoscowTime } from "@/lib/format";
+import { formatMoscowDateTimeRange, formatMoscowTime } from "@/lib/format";
 import { useUpcomingBookings } from "@/queries/bookings";
 
 function BookingRow({ booking }: { booking: Booking }) {
@@ -11,7 +11,9 @@ function BookingRow({ booking }: { booking: Booking }) {
     <li className="space-y-1 rounded-lg border p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="font-medium">{booking.meetingType.title}</p>
-        <p className="text-sm text-muted-foreground">{formatMoscowDateTime(booking.dateStart)}</p>
+        <p className="text-sm text-muted-foreground">
+          {formatMoscowDateTimeRange(booking.dateStart, booking.dateEnd)}
+        </p>
       </div>
       <p className="text-sm">{booking.guest.name}</p>
       <p className="break-all text-sm text-muted-foreground">{booking.guest.email}</p>

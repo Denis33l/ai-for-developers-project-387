@@ -282,7 +282,7 @@ describe("AdminPage upcoming bookings feed", () => {
     }
 
     expect(within(first).getByText("Консультация")).toBeInTheDocument();
-    expect(within(first).getByText("вт, 8 декабря в 09:00")).toBeInTheDocument();
+    expect(within(first).getByText("вт, 8 декабря в 09:00 – 09:30 · 30 мин")).toBeInTheDocument();
     expect(within(first).getByText("Анна")).toBeInTheDocument();
     expect(within(first).getByText("anna@example.com")).toBeInTheDocument();
     expect(within(first).getByText("Позвоните за 5 минут")).toBeInTheDocument();
@@ -292,6 +292,42 @@ describe("AdminPage upcoming bookings feed", () => {
     expect(within(second).getByText("Борис")).toBeInTheDocument();
     expect(within(second).queryByText("Позвоните за 5 минут")).not.toBeInTheDocument();
     expect(within(second).getByText("55555555-5555-4555-8555-555555555555")).toBeInTheDocument();
+  });
+
+  it("shows the end time and duration of an upcoming booking", async () => {
+    stubFetch([
+      { method: "GET", path: MEETING_TYPES_PATH, respond: () => listResponse([]) },
+      bookingsRoute([
+        makeBooking({
+          id: "77777777-7777-4777-8777-777777777777",
+          meetingType: { id: "11111111-1111-4111-8111-111111111111", title: "Длинная" },
+          dateStart: "2026-12-08T06:00:00.000Z",
+          dateEnd: "2026-12-08T10:00:00.000Z",
+        }),
+        makeBooking({
+          id: "88888888-8888-4888-8888-888888888888",
+          meetingType: { id: "66666666-6666-4666-8666-666666666666", title: "Через полночь" },
+          dateStart: "2026-12-08T20:30:00.000Z",
+          dateEnd: "2026-12-08T21:15:00.000Z",
+        }),
+      ]),
+    ]);
+
+    renderWithRouter(<AdminPage />);
+
+    const list = await screen.findByRole("list", { name: "Предстоящие встречи" });
+    const rows = within(list).getAllByRole("listitem");
+    const first = rows.at(0);
+    const second = rows.at(1);
+
+    if (!first || !second) {
+      throw new Error("Expected two upcoming bookings");
+    }
+
+    expect(within(first).getByText("вт, 8 декабря в 09:00 – 13:00 · 240 мин")).toBeInTheDocument();
+    expect(
+      within(second).getByText("вт, 8 декабря в 23:30 – ср, 9 декабря в 00:15 · 45 мин"),
+    ).toBeInTheDocument();
   });
 
   it("refreshes the feed and the last-updated time on demand", async () => {
