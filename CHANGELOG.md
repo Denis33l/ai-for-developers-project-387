@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/Denis33l/ai-for-developers-project-387/compare/v0.2.0...v0.3.0) (2026-12-14)
+
+
+### Features
+
+* перенести приложение «Календарь звонков» из проекта 386 ([f26ed0d](https://github.com/Denis33l/ai-for-developers-project-387/commit/f26ed0d921bf65983f7b1629d4db717a3701c996))
+
 ## [0.2.0](https://github.com/Denis33l/ai-for-developers-project-386/compare/v0.1.0...v0.2.0) (2026-12-09)
 
 
