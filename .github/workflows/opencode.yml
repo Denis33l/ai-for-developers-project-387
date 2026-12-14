@@ -29,9 +29,24 @@ jobs:
       contents: read
       id-token: write
       issues: write
+      pull-requests: write
     steps:
+      - name: Check command
+        id: command
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          set -euo pipefail
+          if printf '%s\n' "$COMMENT_BODY" | grep -Eiq '(^|[[:space:]])/(oc|opencode)($|[^[:alnum:]_-])'; then
+            echo "matched=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "matched=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping: comment has no /oc or /opencode command"
+          fi
+
       - name: Check PR origin
         id: origin
+        if: steps.command.outputs.matched == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
