@@ -289,6 +289,9 @@ jobs:
               "$code" "${{ github.server_url }}/${{ github.repository }}" "${{ github.run_id }}" \
               > "$RUNNER_TEMP/reply.md"
             tail -n 40 "$RUNNER_TEMP/opencode.log" >&2 || true
+            # Ненулевой код обязателен: иначе шаг считается успешным и
+            # классификация с отчётом не сработают.
+            exit "$code"
           fi
 
       - name: Post reply
