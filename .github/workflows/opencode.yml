@@ -177,7 +177,7 @@ jobs:
       needs.budget.outputs.trusted == 'true' &&
       needs.budget.outputs.allowed == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
       issues: write
@@ -326,15 +326,17 @@ jobs:
             exit 0
           fi
           if [ -z "${STARTED_AT:-}" ]; then
-            echo "reason=agent_failed" >> "$GITHUB_OUTPUT"
+            # Шаг агента не стартовал: упала подготовка (инструменты,
+            # зависимости, доступы) — это инфраструктура, а не агент.
+            echo "reason=infra" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           elapsed=$(( $(date +%s) - STARTED_AT ))
           if [ "$elapsed" -ge 840 ]; then
             echo "reason=timeout" >> "$GITHUB_OUTPUT"
           elif [ "$elapsed" -le 60 ]; then
-            # Сбой в первые секунды — это подготовка инструмента (например,
-            # установка CLI), а не ошибка агента.
+            # Сбой в первые секунды после старта — обычно сбой запуска
+            # инструмента, а не ошибка агента.
             echo "reason=infra" >> "$GITHUB_OUTPUT"
           else
             echo "reason=agent_failed" >> "$GITHUB_OUTPUT"
