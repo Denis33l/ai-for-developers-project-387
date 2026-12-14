@@ -68,6 +68,7 @@ jobs:
               "permission": {
                 "edit": "deny",
                 "webfetch": "deny",
+                "external_directory": "deny",
                 "bash": {
                   "*": "deny",
                   "gh pr view*": "allow",

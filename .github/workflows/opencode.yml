@@ -15,7 +15,9 @@ permissions: {}
 
 # Номер обсуждения в имени прогона нужен бюджету: попытки считаются по
 # истории запусков этого воркфлоу, а историю токен агента переписать не может.
-run-name: OpenCode #${{ github.event.issue.number || github.event.pull_request.number }}
+# Значение в кавычках: без них # начал бы YAML-комментарий и выражение
+# не подставилось бы.
+run-name: "OpenCode #${{ github.event.issue.number || github.event.pull_request.number }}"
 
 concurrency:
   group: opencode-${{ github.event.issue.number || github.event.pull_request.number }}
@@ -109,26 +111,41 @@ jobs:
           # История читается с пагинацией: при --limit окно обрезается и старые
           # попытки по PR выпадают, а предел становится обходимым.
           if ! history=$(gh api "repos/$REPO/actions/workflows/opencode.yml/runs?per_page=100" --paginate \
-            --jq '.workflow_runs[] | [.display_title, .conclusion, .run_attempt] | @tsv' 2> "$err"); then
+            --jq '.workflow_runs[] | [.display_title, .id, .run_attempt] | @tsv' 2> "$err"); then
             echo "::error::Не удалось прочитать историю запусков; бюджет не подтверждён"
             cat "$err" >&2 || true
             echo "allowed=false" >> "$GITHUB_OUTPUT"
             echo "reason=infra" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Поля разделены табуляцией: displayTitle содержит пробел,
-          # и awk без -F'\t' принял бы "OpenCode" за отдельное поле.
-          attempts=$(printf '%s\n' "$history" \
-            | awk -F'\t' -v title="OpenCode #$NUMBER" \
-              '$1 == title && $2 != "skipped" { total += $3 } END { print total + 0 }' || true)
-          case "${attempts:-}" in
-            ''|*[!0-9]*)
-              echo "::error::Не удалось посчитать попытки по истории запусков"
+          # Считаем только запуски, где агент или отчёт действительно работали:
+          # запуск с подстрокой /oc в тексте, но не командой, задание агента
+          # пропускает, и он не должен расходовать попытку.
+          attempts=0
+          while IFS=$'\t' read -r title run_id run_attempt; do
+            if [ "$title" != "OpenCode #$NUMBER" ]; then
+              continue
+            fi
+            if ! jobs=$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name == "opencode" or .name == "report") | select(.conclusion != "skipped")] | length' 2> "$err"); then
+              echo "::error::Не удалось прочитать задания запуска $run_id"
+              cat "$err" >&2 || true
               echo "allowed=false" >> "$GITHUB_OUTPUT"
               echo "reason=infra" >> "$GITHUB_OUTPUT"
               exit 0
-              ;;
-          esac
+            fi
+            case "${jobs:-}" in
+              ''|*[!0-9]*)
+                echo "::error::Не удалось разобрать задания запуска $run_id"
+                echo "allowed=false" >> "$GITHUB_OUTPUT"
+                echo "reason=infra" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+            esac
+            if [ "$jobs" -gt 0 ]; then
+              attempts=$((attempts + run_attempt))
+            fi
+          done <<< "$history"
           echo "attempts=$attempts" >> "$GITHUB_OUTPUT"
           echo "Попытки на PR #$NUMBER: $attempts из $PR_ATTEMPT_LIMIT"
           if [ "$attempts" -le "$PR_ATTEMPT_LIMIT" ]; then
