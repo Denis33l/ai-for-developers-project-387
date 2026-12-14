@@ -106,8 +106,9 @@ jobs:
             exit 0
           fi
           attempts=$(gh run list --repo "$REPO" --workflow opencode.yml --limit 100 \
-            --json displayTitle,conclusion,runAttempt \
-            --jq "[.[] | select(.displayTitle == \"OpenCode #$NUMBER\") | select(.conclusion != \"skipped\") | .runAttempt] | add // 0")
+            --json displayTitle,conclusion,attempt \
+            --jq '.[] | [.displayTitle, .conclusion, .attempt] | @tsv' \
+            | awk -v title="OpenCode #$NUMBER" '$1 == title && $2 != "skipped" { total += $3 } END { print total + 0 }')
           echo "attempts=$attempts" >> "$GITHUB_OUTPUT"
           echo "Попытки на PR #$NUMBER: $attempts из $PR_ATTEMPT_LIMIT"
           if [ "$attempts" -le "$PR_ATTEMPT_LIMIT" ]; then
