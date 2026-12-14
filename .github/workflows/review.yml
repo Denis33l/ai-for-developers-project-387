@@ -130,8 +130,11 @@ jobs:
           # не должно менять правила его проверки.
           {
             printf '\n## Критерии проверки (REVIEW.md основной ветки, %s)\n\n' "$BASE_SHA"
-            git show "$BASE_SHA:REVIEW.md" 2>/dev/null \
-              || printf 'REVIEW.md в основной ветке отсутствует: проверяй по описанию PR и спецификации.\n'
+          if git cat-file -e "$BASE_SHA:REVIEW.md" 2>/dev/null; then
+            git show "$BASE_SHA:REVIEW.md"
+          else
+            printf 'REVIEW.md в основной ветке отсутствует: проверяй по описанию PR и спецификации.\n'
+          fi
           } >> "$RUNNER_TEMP/prompt.md"
           if timeout --signal=KILL "$REVIEW_TIMEOUT_SECONDS" \
             opencode run --model opencode/claude-haiku-5-5 "$(cat "$RUNNER_TEMP/prompt.md")" \

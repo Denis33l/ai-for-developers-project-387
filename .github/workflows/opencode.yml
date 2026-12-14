@@ -126,9 +126,9 @@ jobs:
             echo "reason=infra" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Считаем только запуски, где агент или отчёт действительно работали:
-          # запуск с подстрокой /oc в тексте, но не командой, задание агента
-          # пропускает, и он не должен расходовать попытку.
+          # Считаем только запуски, где агент действительно работал: запуск
+          # с подстрокой /oc в тексте без команды и запуск-отказ (агент
+          # пропущен) попытку не расходуют.
           attempts=0
           while IFS=$'\t' read -r title run_id run_attempt; do
             if [ "$title" != "OpenCode #$NUMBER" ]; then
@@ -142,7 +142,7 @@ jobs:
               continue
             fi
             if ! jobs=$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" \
-              --jq '[.jobs[] | select(.name == "opencode" or .name == "report") | select(.conclusion != "skipped")] | length' 2> "$err"); then
+              --jq '[.jobs[] | select(.name == "opencode") | select(.conclusion != "skipped")] | length' 2> "$err"); then
               echo "::error::Не удалось прочитать задания запуска $run_id"
               cat "$err" >&2 || true
               echo "allowed=false" >> "$GITHUB_OUTPUT"
