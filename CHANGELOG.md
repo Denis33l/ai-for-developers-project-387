@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/Denis33l/ai-for-developers-project-387/compare/v0.3.0...v0.4.0) (2026-12-14)
+
+
+### Features
+
+* показывать время окончания и длительность встречи ([#12](https://github.com/Denis33l/ai-for-developers-project-387/issues/12)) ([8d0249d](https://github.com/Denis33l/ai-for-developers-project-387/commit/8d0249d16f3818c0a1808589552b1ff49ea15a50))
+
 ## [0.3.0](https://github.com/Denis33l/ai-for-developers-project-387/compare/v0.2.0...v0.3.0) (2026-12-14)
 
 
