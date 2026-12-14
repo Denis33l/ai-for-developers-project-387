@@ -250,9 +250,21 @@ jobs:
           elapsed=$(( $(date +%s) - STARTED_AT ))
           if [ "$elapsed" -ge 840 ]; then
             echo "reason=timeout" >> "$GITHUB_OUTPUT"
+          elif [ "$elapsed" -le 60 ]; then
+            # Сбой в первые секунды — это подготовка инструмента (например,
+            # установка CLI), а не ошибка агента.
+            echo "reason=infra" >> "$GITHUB_OUTPUT"
           else
             echo "reason=agent_failed" >> "$GITHUB_OUTPUT"
           fi
+
+      # Красный прогон после сбоя: иначе ошибка агента маскируется
+      # continue-on-error, и запуск нельзя перезапустить через Re-run.
+      - name: Fail on failure
+        if: steps.classify.outputs.reason != ''
+        run: |
+          echo "::error::Прогон агента не завершился успешно: ${{ steps.classify.outputs.reason }}"
+          exit 1
 
   # Итог публикует отдельное задание без модели: после остановки агента
   # модель уже недоступна или не нужна. Комментарий — отчёт, а не счётчик:
