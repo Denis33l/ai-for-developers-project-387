@@ -1,7 +1,14 @@
 name: CI
 
 on:
+  # Проверки идут на изменение PR и на то, что попало в основную ветку.
+  # На событии pull_request по умолчанию проверяется временный merge-коммит,
+  # поэтому версию автора проверяет отдельное задание e2e-version: оно
+  # выгружает head SHA и сохраняет артефакт с результатом для человека.
   push:
+    branches: [main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -37,3 +44,68 @@ jobs:
 
       - name: Lint commit message
         run: pnpm commitlint
+
+  # Независимая проверка работающей версии: отдельное задание без секретов,
+  # выгружает именно head PR, а не merge-коммит, и оставляет артефакт с trace.
+  e2e-version:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout pull request head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Record checked version
+        id: version
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          if [ "$sha" != "$HEAD_SHA" ]; then
+            echo "::error::Проверяется не head PR: $sha вместо $HEAD_SHA"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          {
+            echo "pr=$PR_NUMBER"
+            echo "head_ref=$HEAD_REF"
+            echo "head_sha=$HEAD_SHA"
+            echo "checked_sha=$sha"
+            echo "run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > e2e-result.txt
+          cat e2e-result.txt
+
+      - name: Install tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
+        with:
+          install: true
+          cache: true
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
+
+      # trace включён явно: успешный прогон тоже оставляет свидетельство.
+      - name: Run browser test on head version
+        run: pnpm exec playwright test --trace on
+
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-${{ steps.version.outputs.sha || github.run_id }}
+          path: |
+            e2e-result.txt
+            test-results
+          if-no-files-found: warn
+          retention-days: 14
