@@ -106,9 +106,10 @@ jobs:
             exit 0
           fi
           err=$(mktemp)
-          if ! history=$(gh run list --repo "$REPO" --workflow opencode.yml --limit 100 \
-            --json displayTitle,conclusion,attempt \
-            --jq '.[] | [.displayTitle, .conclusion, .attempt] | @tsv' 2> "$err"); then
+          # История читается с пагинацией: при --limit окно обрезается и старые
+          # попытки по PR выпадают, а предел становится обходимым.
+          if ! history=$(gh api "repos/$REPO/actions/workflows/opencode.yml/runs?per_page=100" --paginate \
+            --jq '.workflow_runs[] | [.display_title, .conclusion, .run_attempt] | @tsv' 2> "$err"); then
             echo "::error::Не удалось прочитать историю запусков; бюджет не подтверждён"
             cat "$err" >&2 || true
             echo "allowed=false" >> "$GITHUB_OUTPUT"
