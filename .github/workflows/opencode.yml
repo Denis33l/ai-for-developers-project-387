@@ -13,23 +13,41 @@ on:
 
 permissions: {}
 
+# Номер обсуждения в имени прогона нужен бюджету: попытки считаются по
+# истории запусков этого воркфлоу, а историю токен агента переписать не может.
+# Значение в кавычках: без них # начал бы YAML-комментарий и выражение
+# не подставилось бы.
+run-name: "OpenCode #${{ github.event.issue.number || github.event.pull_request.number }}"
+
 concurrency:
   group: opencode-${{ github.event.issue.number || github.event.pull_request.number }}
   cancel-in-progress: false
 
+env:
+  # Конечное число допущенных запросов человека к агенту на один PR.
+  PR_ATTEMPT_LIMIT: "3"
+
 jobs:
-  opencode:
+  # Бюджет и фильтры проверяются до вызова модели. Задание читает историю
+  # запусков токеном GITHUB_TOKEN с правом actions: read.
+  budget:
     if: |
       (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode')) &&
       github.event.comment.user.type != 'Bot' &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
     permissions:
-      contents: read
-      id-token: write
-      issues: write
-      pull-requests: write
+      actions: read
+      issues: read
+      pull-requests: read
+    outputs:
+      matched: ${{ steps.command.outputs.matched }}
+      trusted: ${{ steps.origin.outputs.trusted }}
+      head_sha: ${{ steps.origin.outputs.head_sha }}
+      allowed: ${{ steps.budget.outputs.allowed }}
+      attempts: ${{ steps.budget.outputs.attempts }}
+      reason: ${{ steps.budget.outputs.reason }}
     steps:
       - name: Check command
         id: command
@@ -53,16 +71,23 @@ jobs:
           EVENT: ${{ github.event_name }}
           NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
           REVIEW_HEAD: ${{ github.event.pull_request.head.repo.full_name }}
+          REVIEW_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           ISSUE_IS_PR: ${{ github.event.issue.pull_request != null }}
         run: |
           set -euo pipefail
           head="$REPO"
+          head_sha="${{ github.sha }}"
           if [ "$EVENT" = "pull_request_review_comment" ]; then
             head="$REVIEW_HEAD"
+            head_sha="$REVIEW_HEAD_SHA"
           elif [ "$ISSUE_IS_PR" = "true" ]; then
             head=$(gh api "repos/$REPO/pulls/$NUMBER" --jq '.head.repo.full_name')
+            # На issue_comment события pull_request нет, поэтому head SHA PR
+            # берём из API, а не из github.sha (это коммит основной ветки).
+            head_sha=$(gh api "repos/$REPO/pulls/$NUMBER" --jq '.head.sha')
           fi
-          echo "PR head repository: $head"
+          echo "PR head repository: $head, head sha: $head_sha"
+          echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
           if [ "$head" = "$REPO" ]; then
             echo "trusted=true" >> "$GITHUB_OUTPUT"
           else
@@ -70,19 +95,230 @@ jobs:
             echo "::warning::Skipping: pull request comes from a fork"
           fi
 
-      - name: Checkout repository
+      # Попытка = запуск с этим номером в имени плюс повторные попытки (run_attempt).
+      # Прогоны, где задание пропущено, не считаются: обычный комментарий без
+      # команды и комментарий авторевью бюджет не расходуют. Отмена, таймаут и
+      # Re-run расходуют попытку, потому что остаются в истории.
+      - name: Check attempt budget
+        id: budget
         if: steps.origin.outputs.trusted == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          IS_PR: ${{ github.event_name == 'pull_request_review_comment' || github.event.issue.pull_request != null }}
+        run: |
+          set -euo pipefail
+          if [ "$IS_PR" != "true" ]; then
+            echo "Бюджет относится к pull request; для issue не считаем."
+            echo "attempts=0" >> "$GITHUB_OUTPUT"
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          err=$(mktemp)
+          # История читается с пагинацией: при --limit окно обрезается и старые
+          # попытки по PR выпадают, а предел становится обходимым.
+          if ! history=$(gh api "repos/$REPO/actions/workflows/opencode.yml/runs?per_page=100" --paginate \
+            --jq '.workflow_runs[] | [.display_title, .id, .run_attempt] | @tsv' 2> "$err"); then
+            echo "::error::Не удалось прочитать историю запусков; бюджет не подтверждён"
+            cat "$err" >&2 || true
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            echo "reason=infra" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Считаем только запуски, где агент действительно работал: запуск
+          # с подстрокой /oc в тексте без команды и запуск-отказ (агент
+          # пропущен) попытку не расходуют.
+          attempts=0
+          while IFS=$'\t' read -r title run_id run_attempt; do
+            if [ "$title" != "OpenCode #$NUMBER" ]; then
+              continue
+            fi
+            # Текущий запуск считаем отдельно: его задания могут быть ещё не
+            # видны в API, поэтому учитываем только прежние попытки этого же
+            # запуска (Re-run), а сам запрос сравниваем с пределом ниже.
+            if [ "$run_id" = "$GITHUB_RUN_ID" ]; then
+              attempts=$((attempts + run_attempt - 1))
+              continue
+            fi
+            if ! jobs=$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name == "opencode") | select(.conclusion != "skipped")] | length' 2> "$err"); then
+              echo "::error::Не удалось прочитать задания запуска $run_id"
+              cat "$err" >&2 || true
+              echo "allowed=false" >> "$GITHUB_OUTPUT"
+              echo "reason=infra" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            case "${jobs:-}" in
+              ''|*[!0-9]*)
+                echo "::error::Не удалось разобрать задания запуска $run_id"
+                echo "allowed=false" >> "$GITHUB_OUTPUT"
+                echo "reason=infra" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+            esac
+            if [ "$jobs" -gt 0 ]; then
+              attempts=$((attempts + run_attempt))
+            fi
+          done <<< "$history"
+          echo "attempts=$attempts" >> "$GITHUB_OUTPUT"
+          echo "Попыток на PR #$NUMBER до этого запроса: $attempts из $PR_ATTEMPT_LIMIT"
+          if [ "$attempts" -lt "$PR_ATTEMPT_LIMIT" ]; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            echo "reason=limit_exhausted" >> "$GITHUB_OUTPUT"
+            echo "::warning::Предел запусков на PR исчерпан: $attempts попыток при пределе $PR_ATTEMPT_LIMIT"
+          fi
+
+  opencode:
+    needs: budget
+    if: |
+      needs.budget.outputs.trusted == 'true' &&
+      needs.budget.outputs.allowed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+      pull-requests: write
+    outputs:
+      reason: ${{ steps.classify.outputs.reason }}
+    steps:
+      - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Check model credentials
+        id: preflight
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          AGENT_GITHUB_TOKEN: ${{ secrets.AGENT_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${AGENT_GITHUB_TOKEN:-}" ]; then
+            echo "::warning::Секрет AGENT_GITHUB_TOKEN не задан: PR агента не запустит CI и авторевью"
+          fi
+          if [ -z "${OPENCODE_API_KEY:-}" ]; then
+            echo "::error::Секрет OPENCODE_API_KEY не задан"
+            exit 1
+          fi
+
+      - name: Remember start
+        id: start
+        run: echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       - name: Run OpenCode
-        if: steps.origin.outputs.trusted == 'true'
+        id: agent
+        # Ошибка агента не должна мешать шагу, который публикует причину.
+        continue-on-error: true
+        timeout-minutes: 15
         uses: anomalyco/opencode/github@2c14fc5586fe0b88e5c04732d2e846769cc35671 # latest
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # PR агента отправляется токеном с правами репозитория: события,
+          # созданные GITHUB_TOKEN, не запускают новые воркфлоу, и без этого
+          # CI и авторевью на PR агента не стартовали бы.
+          GH_TOKEN: ${{ secrets.AGENT_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
         with:
           model: opencode/claude-haiku-5-5
           mentions: /opencode,/oc
+
+      - name: Classify outcome
+        id: classify
+        if: always()
+        env:
+          PREFLIGHT: ${{ steps.preflight.outcome }}
+          AGENT: ${{ steps.agent.outcome }}
+          STARTED_AT: ${{ steps.start.outputs.at }}
+        run: |
+          set -euo pipefail
+          if [ "$PREFLIGHT" = "failure" ]; then
+            echo "reason=infra" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$AGENT" = "success" ]; then
+            exit 0
+          fi
+          if [ -z "${STARTED_AT:-}" ]; then
+            echo "reason=agent_failed" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          elapsed=$(( $(date +%s) - STARTED_AT ))
+          if [ "$elapsed" -ge 840 ]; then
+            echo "reason=timeout" >> "$GITHUB_OUTPUT"
+          else
+            echo "reason=agent_failed" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Итог публикует отдельное задание без модели: после остановки агента
+  # модель уже недоступна или не нужна. Комментарий — отчёт, а не счётчик:
+  # текст комментария бюджет не меняет.
+  report:
+    needs: [budget, opencode]
+    if: |
+      always() &&
+      needs.budget.outputs.matched == 'true' &&
+      needs.budget.outputs.trusted == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Publish outcome
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          BUDGET_REASON: ${{ needs.budget.outputs.reason }}
+          AGENT_REASON: ${{ needs.opencode.outputs.reason }}
+          AGENT_RESULT: ${{ needs.opencode.result }}
+          ATTEMPTS: ${{ needs.budget.outputs.attempts }}
+          SHA: ${{ needs.budget.outputs.head_sha || github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          reason="${BUDGET_REASON:-}"
+          if [ -z "$reason" ]; then
+            reason="${AGENT_REASON:-}"
+          fi
+          if [ -z "$reason" ]; then
+            if [ "${AGENT_RESULT:-}" = "success" ]; then
+              echo "Агент завершился без ошибки: отчёт не нужен."
+              exit 0
+            fi
+            # Пустая причина при неуспешном агенте означает сбой до классификации.
+            reason="agent_failed"
+          fi
+
+          case "$reason" in
+            limit_exhausted)
+              title="Предел запусков на этот PR исчерпан"
+              note="Запрос не дошёл до модели. Попыток до него: ${ATTEMPTS} при пределе ${PR_ATTEMPT_LIMIT}."
+              ;;
+            timeout)
+              title="Прогон агента остановлен по тайм-ауту"
+              note="Модель не ответила за отведённое время."
+              ;;
+            infra)
+              title="Сбой подготовки прогона"
+              note="Не удалось подтвердить бюджет, нет ключа модели или не подготовлен инструмент; к коду и задаче это не относится. Подробности в логе."
+              ;;
+            *)
+              title="Агент завершился с ошибкой"
+              note="Причина не определена по шагам: проверьте лог прогона."
+              ;;
+          esac
+
+          {
+            printf '**%s**\n\n' "$title"
+            printf -- '- Причина: `%s`\n' "$reason"
+            printf -- '- Что это значит: %s\n' "$note"
+            printf -- '- SHA: `%s`\n' "$SHA"
+            printf -- '- Лог прогона: %s\n' "$RUN_URL"
+            printf -- '- Статус: нужен человек. Автоматический цикл исправлений не запускается.\n'
+          } > "$RUNNER_TEMP/outcome.md"
+          gh issue comment "$NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/outcome.md"

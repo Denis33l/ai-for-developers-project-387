@@ -26,6 +26,8 @@
 - `apps/web` — React + Vite
 - `apps/web/e2e` — браузерный тест Playwright на запущенном приложении
 - `playwright.config.ts` — конфигурация браузерного теста
+- `REVIEW.md` — критерии ревью для календаря; их получает авторевью
+- `.github/workflows/review.yml` — независимое авторевью на событии `pull_request`
 - `scripts/check-generated.mjs` — проверка актуальности генерации, включая новые файлы
 - `.agents/skills` — проектные скиллы; тот же набор доступен агенту на раннере GitHub Actions
 - `mise.toml` — версии инструментов и задачи
@@ -48,7 +50,9 @@
 - Версии и `CHANGELOG.md` ведёт release-please по Conventional Commits; не правь их вручную.
 - Окно записи: 14 календарных дат сегодня…сегодня+13, `Europe/Moscow`, Пн–Пт 09:00–17:00 без праздников, шаг 15 минут.
 - Агента в GitHub Actions вызывают комментарием `/oc` или `/opencode` от владельца, участника или коллаборатора; боты и PR из форков прогон не запускают. Модель и набор команд заданы в `.github/workflows/opencode.yml`.
-- В `opencode.jsonc` используй `permission` (OpenCode 1) — на раннере запускается именно он. Поле `permissions` из OpenCode 2 там падает с ошибкой.
+- В `opencode.jsonc` используй `permission` (OpenCode 1) — на раннере запускается именно он. Поле `permissions` из OpenCode 2 там падает с ошибкой. Версия CLI зафиксирована в `mise.toml` (`opencode = "1.19.6"`), потому что авторевью запускает CLI напрямую.
+- Авторевью pull request — отдельный воркфлоу `.github/workflows/review.yml` на событии `pull_request`; критерии проверки лежат в `REVIEW.md`, права агента ограничены чтением. Правку по замечаниям запускает человек командой `/oc`, а не само ревью.
+- Бюджет запусков на PR проверяется в `.github/workflows/opencode.yml` до вызова модели. Счётчик — история запусков воркфлоу `OpenCode` (`run-name` с номером PR, `run_attempt`), поэтому токен агента не должен иметь прав на `actions`.
 
 ## Agent skills
 

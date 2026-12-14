@@ -7,6 +7,9 @@ pnpm = "12.26.0"
 hk = "2.16.0"
 pitchfork = "2.38.0"
 jactionlint = "2.7.1"
+# OpenCode 1 в CI: конфигурация прав в OPENCODE_CONFIG_CONTENT использует
+# поле permission, а в OpenCode 2 оно заменено на permissions.
+opencode = "1.19.6"
 
 [tasks.setup]
 description = "Install dependencies, Playwright browsers and Git hooks"
