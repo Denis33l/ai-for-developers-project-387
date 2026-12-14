@@ -134,6 +134,13 @@ jobs:
             if [ "$title" != "OpenCode #$NUMBER" ]; then
               continue
             fi
+            # Текущий запуск считаем отдельно: его задания могут быть ещё не
+            # видны в API, поэтому учитываем только прежние попытки этого же
+            # запуска (Re-run), а сам запрос сравниваем с пределом ниже.
+            if [ "$run_id" = "$GITHUB_RUN_ID" ]; then
+              attempts=$((attempts + run_attempt - 1))
+              continue
+            fi
             if ! jobs=$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" \
               --jq '[.jobs[] | select(.name == "opencode" or .name == "report") | select(.conclusion != "skipped")] | length' 2> "$err"); then
               echo "::error::Не удалось прочитать задания запуска $run_id"
@@ -155,13 +162,13 @@ jobs:
             fi
           done <<< "$history"
           echo "attempts=$attempts" >> "$GITHUB_OUTPUT"
-          echo "Попытки на PR #$NUMBER: $attempts из $PR_ATTEMPT_LIMIT"
-          if [ "$attempts" -le "$PR_ATTEMPT_LIMIT" ]; then
+          echo "Попыток на PR #$NUMBER до этого запроса: $attempts из $PR_ATTEMPT_LIMIT"
+          if [ "$attempts" -lt "$PR_ATTEMPT_LIMIT" ]; then
             echo "allowed=true" >> "$GITHUB_OUTPUT"
           else
             echo "allowed=false" >> "$GITHUB_OUTPUT"
             echo "reason=limit_exhausted" >> "$GITHUB_OUTPUT"
-            echo "::warning::Предел запусков на PR исчерпан: $attempts при пределе $PR_ATTEMPT_LIMIT"
+            echo "::warning::Предел запусков на PR исчерпан: $attempts попыток при пределе $PR_ATTEMPT_LIMIT"
           fi
 
   opencode:
@@ -189,8 +196,12 @@ jobs:
         id: preflight
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          AGENT_GITHUB_TOKEN: ${{ secrets.AGENT_GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          if [ -z "${AGENT_GITHUB_TOKEN:-}" ]; then
+            echo "::warning::Секрет AGENT_GITHUB_TOKEN не задан: PR агента не запустит CI и авторевью"
+          fi
           if [ -z "${OPENCODE_API_KEY:-}" ]; then
             echo "::error::Секрет OPENCODE_API_KEY не задан"
             exit 1
@@ -286,7 +297,7 @@ jobs:
           case "$reason" in
             limit_exhausted)
               title="Предел запусков на этот PR исчерпан"
-              note="Запрос не дошёл до модели. Попыток в истории запусков: ${ATTEMPTS} при пределе ${PR_ATTEMPT_LIMIT}; отказы тоже остаются в истории."
+              note="Запрос не дошёл до модели. Попыток до него: ${ATTEMPTS} при пределе ${PR_ATTEMPT_LIMIT}."
               ;;
             timeout)
               title="Прогон агента остановлен по тайм-ауту"
