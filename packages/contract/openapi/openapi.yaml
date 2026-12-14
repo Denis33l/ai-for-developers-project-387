@@ -1,0 +1,412 @@
+openapi: 3.1.0
+info:
+  title: Call Booking API
+  description: Упрощённый сервис записи на звонок.
+  version: 0.0.0
+tags: []
+paths:
+  /api/bookings:
+    post:
+      operationId: Api_createBooking
+      description: 'Создаёт Booking: Guest занимает свободный Slot.'
+      parameters: []
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          description: Ошибка валидации запроса (400).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Ресурс не найден (404).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Слот недоступен (409).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+    get:
+      operationId: Api_listBookings
+      description: Возвращает идущие и предстоящие Booking всех типов встреч по возрастанию начала.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Booking'
+  /api/health:
+    get:
+      operationId: Api_health
+      description: Возвращает ok, когда API запущен и отвечает.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /api/meeting-types:
+    get:
+      operationId: Api_listMeetingTypes
+      description: Публичный список типов встреч в порядке создания; постранично.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: 'Сколько типов вернуть: от 1 до 50, по умолчанию 10.'
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 50
+            default: 10
+          explode: false
+        - name: offset
+          in: query
+          required: false
+          description: 'Сколько типов пропустить: от 0.'
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+          explode: false
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingTypeList'
+        '400':
+          description: Ошибка валидации запроса (400).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      operationId: Api_createMeetingType
+      description: Создаёт тип встречи.
+      parameters: []
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingType'
+        '400':
+          description: Ошибка валидации запроса (400).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMeetingTypeRequest'
+  /api/meeting-types/{meetingTypeId}/slots:
+    get:
+      operationId: Api_listSlots
+      description: Возвращает свободные слоты типа встречи на всё 14-дневное окно.
+      parameters:
+        - name: meetingTypeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DaySlots'
+        '404':
+          description: Ресурс не найден (404).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  schemas:
+    Booking:
+      type: object
+      required:
+        - id
+        - meetingType
+        - dateStart
+        - dateEnd
+        - guest
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Идентификатор брони (UUID v4).
+        meetingType:
+          $ref: '#/components/schemas/MeetingTypeRef'
+          description: Тип встречи, на который записан Guest.
+        dateStart:
+          type: string
+          format: date-time
+          description: Начало слота, UTC.
+        dateEnd:
+          type: string
+          format: date-time
+          description: Конец слота, UTC; равен dateStart + durationMinutes.
+        guest:
+          $ref: '#/components/schemas/GuestData'
+          description: Данные Guest.
+        createdAt:
+          type: string
+          format: date-time
+          description: Момент создания брони, UTC.
+      description: 'Booking: запись Guest на Meeting Type в конкретный Slot.'
+    CreateBookingRequest:
+      type: object
+      required:
+        - meetingTypeId
+        - dateStart
+        - guest
+      properties:
+        meetingTypeId:
+          type: string
+          format: uuid
+          description: Идентификатор типа встречи.
+        dateStart:
+          type: string
+          format: date-time
+          description: Начало слота, UTC; обязано совпасть со стартом свободного слота.
+        guest:
+          $ref: '#/components/schemas/GuestData'
+          description: Данные Guest.
+      description: Запрос на создание Booking.
+    CreateMeetingTypeRequest:
+      type: object
+      required:
+        - title
+        - durationMinutes
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 'Название типа встречи: 1–100 символов после удаления пробелов по краям.'
+        description:
+          type: string
+          maxLength: 500
+          description: 'Описание типа встречи: до 500 символов; если не задано, в ответе отсутствует.'
+        durationMinutes:
+          $ref: '#/components/schemas/MeetingDuration'
+          description: 'Длительность встречи в минутах: от 15 до 240, кратна 15.'
+      description: Данные для создания типа встречи.
+    DaySlots:
+      type: object
+      required:
+        - date
+        - slots
+      properties:
+        date:
+          type: string
+          format: date
+          description: Дата в часовом поясе Europe/Moscow.
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/Slot'
+          description: Свободные слоты дня по возрастанию; может быть пустым.
+      description: 'День календаря записи: дата в Europe/Moscow и свободные слоты дня.'
+    ErrorBody:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+          description: Стабильный машинный код ошибки.
+        message:
+          type: string
+          description: Русское сообщение для показа пользователю.
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationIssue'
+          description: Ошибки полей; только для кода validation_error.
+      description: 'Описание ошибки: код, сообщение и необязательные детали валидации.'
+    ErrorCode:
+      type: string
+      enum:
+        - validation_error
+        - not_found
+        - slot_not_available
+      description: Код ошибки API.
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+          description: Описание ошибки.
+      description: Тело любой ошибки API.
+    GuestData:
+      type: object
+      required:
+        - name
+        - email
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 'Имя: 1–100 символов после удаления пробелов по краям.'
+        email:
+          type: string
+          maxLength: 254
+          format: email
+          description: 'Email: валидный адрес до 254 символов; регистр сохраняется.'
+        comment:
+          type: string
+          maxLength: 500
+          description: 'Комментарий: до 500 символов; если пуст, в ответе отсутствует.'
+      description: 'Данные Guest: имя, email и необязательный комментарий.'
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+    MeetingDuration:
+      type: number
+      enum:
+        - 15
+        - 30
+        - 45
+        - 60
+        - 75
+        - 90
+        - 105
+        - 120
+        - 135
+        - 150
+        - 165
+        - 180
+        - 195
+        - 210
+        - 225
+        - 240
+      description: 'Допустимая длительность встречи в минутах: 15–240 с шагом 15.'
+    MeetingType:
+      type: object
+      required:
+        - id
+        - title
+        - durationMinutes
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Идентификатор типа встречи (UUID v4).
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Название типа встречи.
+        description:
+          type: string
+          maxLength: 500
+          description: Описание типа встречи.
+        durationMinutes:
+          $ref: '#/components/schemas/MeetingDuration'
+          description: 'Длительность встречи в минутах: от 15 до 240, кратна 15.'
+      description: 'Тип встречи: шаблон, который задаёт содержание и длительность встречи.'
+    MeetingTypeList:
+      type: object
+      required:
+        - items
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MeetingType'
+          description: Типы встреч в порядке создания.
+        total:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Общее число типов встреч.
+      description: Страница публичного списка типов встреч.
+    MeetingTypeRef:
+      type: object
+      required:
+        - id
+        - title
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Идентификатор типа встречи.
+        title:
+          type: string
+          description: Название типа встречи.
+      description: Краткие сведения о типе встречи внутри Booking.
+    Slot:
+      type: object
+      required:
+        - dateStart
+        - dateEnd
+      properties:
+        dateStart:
+          type: string
+          format: date-time
+          description: Начало слота, UTC.
+        dateEnd:
+          type: string
+          format: date-time
+          description: Конец слота, UTC; равен dateStart + durationMinutes.
+      description: 'Свободный слот: полуинтервал [dateStart, dateEnd).'
+    ValidationIssue:
+      type: object
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+          description: Путь к полю, например guest.email.
+        message:
+          type: string
+          description: Сообщение об ошибке поля.
+      description: Ошибка одного поля запроса.

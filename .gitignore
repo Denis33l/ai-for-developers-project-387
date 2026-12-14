@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+.vite/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.idea/
+.DS_Store
+*.log
+.mise.local.toml
+.hk.local.pkl
+tsp-output/

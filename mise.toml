@@ -1,0 +1,82 @@
+[settings]
+experimental = true
+
+[tools]
+node = "24.23.0"
+pnpm = "12.26.0"
+hk = "2.16.0"
+pitchfork = "2.38.0"
+jactionlint = "2.7.1"
+
+[tasks.setup]
+description = "Install dependencies, Playwright browsers and Git hooks"
+run = "pnpm install && pnpm exec playwright install chromium && hk install --mise"
+
+[tasks.generate]
+description = "Generate OpenAPI and TypeScript SDK"
+run = "pnpm generate"
+
+[tasks.dev]
+description = "Start API and web dev servers"
+daemons = ["api", "web"]
+run = "echo API: http://127.0.0.1:3000  Web: http://127.0.0.1:5173"
+
+[tasks."dev:stop"]
+description = "Stop dev servers"
+run = "mise daemons stop"
+
+[tasks."dev:status"]
+description = "Show dev server status"
+run = "mise daemons status"
+
+[tasks."dev:logs"]
+description = "Show dev server logs"
+run = "mise daemons logs"
+
+[tasks.lint]
+description = "Run linters and workflow lint"
+run = "pnpm lint && jactionlint --shellcheck="
+
+[tasks."lint:fix"]
+description = "Apply lint and format fixes"
+run = "pnpm lint:fix"
+
+[tasks.typecheck]
+description = "Type-check all packages"
+run = "pnpm typecheck"
+
+[tasks.test]
+description = "Run tests"
+run = "pnpm test"
+
+[tasks."test:e2e"]
+description = "Run the browser test against the real API and web app"
+run = "pnpm test:e2e"
+
+[tasks.build]
+description = "Build all packages"
+run = "pnpm build"
+
+[tasks.check]
+description = "Run all checks"
+run = "pnpm lint && jactionlint --shellcheck= && pnpm typecheck && pnpm test && pnpm build && pnpm check:generated && pnpm test:e2e"
+
+[tasks."check:generated"]
+description = "Verify generated files are up to date"
+run = "pnpm check:generated"
+
+[tasks.commitlint]
+description = "Lint the latest commit message"
+run = "pnpm commitlint"
+
+[tasks."check:fix"]
+description = "Fix and re-run checks"
+run = "pnpm lint:fix && mise run check"
+
+[daemons.api]
+run = "pnpm --filter @app/api dev"
+ready_port = 3000
+
+[daemons.web]
+run = "pnpm --filter @app/web dev"
+ready_port = 5173

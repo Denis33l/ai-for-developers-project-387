@@ -1,0 +1,14 @@
+{
+  "name": "@app/contract",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsp compile ."
+  },
+  "devDependencies": {
+    "@typespec/compiler": "1.18.1",
+    "@typespec/http": "1.18.0",
+    "@typespec/openapi3": "1.18.0"
+  }
+}

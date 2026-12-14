@@ -1,0 +1,61 @@
+# AGENTS.md
+
+## Project
+
+«Запись на звонок» — учебный сервис бронирования времени. Контракт описан на TypeSpec, из него генерируются OpenAPI и TypeScript SDK. API — Fastify, фронтенд — React + Vite.
+
+## Commands
+
+- Setup: `mise run setup`
+- Dev: `mise run dev` (API `:3000`, web `:5173`)
+- Dev status / logs / stop: `mise run dev:status`, `mise run dev:logs`, `mise run dev:stop`
+- All checks: `mise run check`
+- Lint: `mise run lint`
+- Typecheck: `mise run typecheck`
+- Tests: `mise run test`
+- Browser test against the running API and web app: `mise run test:e2e`
+- Build: `mise run build`
+- Fix formatting and lint: `mise run check:fix`
+- Regenerate contract and SDK: `mise run generate`
+
+## Layout
+
+- `packages/contract` — TypeSpec-контракт и сгенерированный `openapi/openapi.yaml`
+- `packages/api-client` — сгенерированные types, SDK и Zod-схемы
+- `apps/api` — Fastify API
+- `apps/web` — React + Vite
+- `apps/web/e2e` — браузерный тест Playwright на запущенном приложении
+- `playwright.config.ts` — конфигурация браузерного теста
+- `scripts/check-generated.mjs` — проверка актуальности генерации, включая новые файлы
+- `mise.toml` — версии инструментов и задачи
+- `hk.pkl` — Git-хуки
+- `release-please-config.json` и `.release-please-manifest.json` — настройки релизов
+- `.github/workflows/ci.yml` — CI
+- `.github/workflows/release-please.yml` — release-PR по Conventional Commits
+
+## Rules
+
+- Коммиты — Conventional Commits: `feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`, `build:`, `ci:`. Сообщение в императиве, <= 72 символов.
+- Коммит реализации ссылается на закрываемый тикет: `feat: запись на свободный слот (#12)`. GitHub превращает номер в ссылку, и по истории видно, какой коммит какую задачу делал.
+- Не редактируй `packages/contract/openapi/**` и `packages/api-client/src/generated/**` вручную. Меняй TypeSpec и запускай `mise run generate`.
+- Не редактируй `.github/workflows/hexlet-check.yml`.
+- TypeScript зафиксирован на 6.0.3: hey-api 0.99 несовместим с TypeScript 7.
+- Перед коммитом должен проходить `mise run check`.
+- Доменные правила живут в TypeSpec-контракте; сервер реализует контракт и проверяется тестами.
+- Браузерный тест в `apps/web/e2e` работает с запущенными API и web и не подменяет ответы API бронирования; коды и тела ответов проверяются Zod-схемами из `@app/api-client/zod`.
+- Версии и `CHANGELOG.md` ведёт release-please по Conventional Commits; не правь их вручную.
+- Окно записи: 14 календарных дат сегодня…сегодня+13, `Europe/Moscow`, Пн–Пт 09:00–17:00 без праздников, шаг 15 минут.
+
+## Agent skills
+
+### Issue tracker
+
+Tasks and specs live in this repo's GitHub Issues, via the `gh` CLI. See `docs/agents/issue-tracker.md`. Исторические спецификации и решения первого проекта остаются в issues репозитория `Denis33l/ai-for-developers-project-386`; ссылки — в README и `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five canonical roles, each label string equal to its name. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

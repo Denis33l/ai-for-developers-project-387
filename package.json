@@ -1,0 +1,30 @@
+{
+  "name": "call-booking",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "pnpm --filter @app/contract build && pnpm --filter @app/api-client build",
+    "build": "pnpm -r --if-present run build",
+    "lint": "oxlint --deny-warnings . && oxfmt --check .",
+    "lint:fix": "oxlint --fix . && oxfmt .",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "test": "pnpm -r --if-present run test",
+    "test:e2e": "playwright test",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:generated && pnpm test:e2e",
+    "check:generated": "node scripts/check-generated.mjs",
+    "commitlint": "commitlint --last --verbose"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@playwright/test": "1.58.2",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "typescript": "6.0.3"
+  },
+  "engines": {
+    "node": ">=24.23.0"
+  },
+  "packageManager": "pnpm@12.26.0"
+}

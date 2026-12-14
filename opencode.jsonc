@@ -1,0 +1,17 @@
+{
+  // MCP-сервер хостинга для деплоя. Ключ не хранится в репозитории:
+  // перед запуском задайте переменную окружения RENDER_API_KEY.
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "render": {
+        "type": "remote",
+        "url": "https://mcp.render.com/mcp",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:RENDER_API_KEY}",
+        },
+      },
+    },
+  },
+}

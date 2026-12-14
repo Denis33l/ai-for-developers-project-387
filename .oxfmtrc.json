@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  "ignorePatterns": [
+    "node_modules/**",
+    "dist/**",
+    "test-results/**",
+    "playwright-report/**",
+    "CHANGELOG.md",
+    "pnpm-lock.yaml",
+    ".github/workflows/hexlet-check.yml",
+    ".github/workflows/README.md",
+    "packages/contract/openapi/**",
+    "packages/api-client/src/generated/**"
+  ]
+}

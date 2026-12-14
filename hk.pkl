@@ -1,0 +1,42 @@
+amends "hk:/Config.pkl"
+
+hooks {
+  ["pre-commit"] {
+    steps {
+      ["oxfmt"] {
+        glob = List("**/*.{js,jsx,ts,tsx,json,jsonc,css,md,yml,yaml}")
+        exclude = List(
+          "**/node_modules/**",
+          "**/dist/**",
+          "**/generated/**",
+          "packages/contract/openapi/**",
+          "pnpm-lock.yaml",
+          ".github/workflows/hexlet-check.yml",
+          ".github/workflows/README.md"
+        )
+        check = "pnpm exec oxfmt --check {{files}}"
+        fix = "pnpm exec oxfmt {{files}}"
+      }
+      ["oxlint"] {
+        glob = List("**/*.{js,jsx,ts,tsx}")
+        exclude = List("**/node_modules/**", "**/dist/**", "**/generated/**")
+        check = "pnpm exec oxlint --deny-warnings {{files}}"
+        fix = "pnpm exec oxlint --fix {{files}}"
+      }
+    }
+  }
+  ["commit-msg"] {
+    steps {
+      ["commitlint"] {
+        check = "pnpm exec commitlint --edit {{commit_msg_file}}"
+      }
+    }
+  }
+  ["pre-push"] {
+    steps {
+      ["check"] {
+        check = "mise run check"
+      }
+    }
+  }
+}
