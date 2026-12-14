@@ -120,7 +120,15 @@ jobs:
           # и awk без -F'\t' принял бы "OpenCode" за отдельное поле.
           attempts=$(printf '%s\n' "$history" \
             | awk -F'\t' -v title="OpenCode #$NUMBER" \
-              '$1 == title && $2 != "skipped" { total += $3 } END { print total + 0 }')
+              '$1 == title && $2 != "skipped" { total += $3 } END { print total + 0 }' || true)
+          case "${attempts:-}" in
+            ''|*[!0-9]*)
+              echo "::error::Не удалось посчитать попытки по истории запусков"
+              echo "allowed=false" >> "$GITHUB_OUTPUT"
+              echo "reason=infra" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+          esac
           echo "attempts=$attempts" >> "$GITHUB_OUTPUT"
           echo "Попытки на PR #$NUMBER: $attempts из $PR_ATTEMPT_LIMIT"
           if [ "$attempts" -le "$PR_ATTEMPT_LIMIT" ]; then
@@ -231,6 +239,7 @@ jobs:
           NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
           BUDGET_REASON: ${{ needs.budget.outputs.reason }}
           AGENT_REASON: ${{ needs.opencode.outputs.reason }}
+          AGENT_RESULT: ${{ needs.opencode.result }}
           ATTEMPTS: ${{ needs.budget.outputs.attempts }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -241,8 +250,12 @@ jobs:
             reason="${AGENT_REASON:-}"
           fi
           if [ -z "$reason" ]; then
-            echo "Агент завершился без ошибки: отчёт не нужен."
-            exit 0
+            if [ "${AGENT_RESULT:-}" = "success" ]; then
+              echo "Агент завершился без ошибки: отчёт не нужен."
+              exit 0
+            fi
+            # Пустая причина при неуспешном агенте означает сбой до классификации.
+            reason="agent_failed"
           fi
 
           case "$reason" in
