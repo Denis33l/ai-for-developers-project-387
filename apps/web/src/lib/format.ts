@@ -23,6 +23,13 @@ const moscowDateTimeFormatter = new Intl.DateTimeFormat("ru-RU", {
   minute: "2-digit",
 });
 
+const moscowDayKeyFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: MOSCOW_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 export function formatDuration(minutes: number): string {
   return `${minutes} мин`;
 }
@@ -33,6 +40,16 @@ export function formatMoscowTime(iso: string): string {
 
 export function formatMoscowDateTime(iso: string): string {
   return moscowDateTimeFormatter.format(new Date(iso));
+}
+
+export function formatMoscowDateTimeRange(startIso: string, endIso: string): string {
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+  const sameDay = moscowDayKeyFormatter.format(start) === moscowDayKeyFormatter.format(end);
+  const endLabel = sameDay ? moscowTimeFormatter.format(end) : moscowDateTimeFormatter.format(end);
+  const minutes = Math.round((end.getTime() - start.getTime()) / 60_000);
+
+  return `${moscowDateTimeFormatter.format(start)} – ${endLabel} · ${formatDuration(minutes)}`;
 }
 
 function moscowNoon(date: string): Date {
