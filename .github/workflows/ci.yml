@@ -25,6 +25,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          # Полная история нужна шагу commitlint: он проверяет диапазон
+          # коммитов PR, а не только последний коммит.
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Install tools
@@ -51,10 +54,12 @@ jobs:
           set -euo pipefail
           # На pull_request проверяем коммиты PR, а не временный merge-коммит:
           # иначе формат сообщений до мержа не проверяется вовсе.
+          # Вызываем commitlint напрямую: скрипт package.json содержит --last,
+          # который нельзя сочетать с --from/--to.
           if [ "$EVENT" = "pull_request" ]; then
-            pnpm commitlint --from "$BASE_SHA" --to "$HEAD_SHA"
+            pnpm exec commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose
           else
-            pnpm commitlint --last
+            pnpm exec commitlint --last --verbose
           fi
 
   # Независимая проверка работающей версии: отдельное задание без секретов,

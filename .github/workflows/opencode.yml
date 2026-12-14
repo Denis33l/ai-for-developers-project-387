@@ -44,6 +44,7 @@ jobs:
     outputs:
       matched: ${{ steps.command.outputs.matched }}
       trusted: ${{ steps.origin.outputs.trusted }}
+      head_sha: ${{ steps.origin.outputs.head_sha }}
       allowed: ${{ steps.budget.outputs.allowed }}
       attempts: ${{ steps.budget.outputs.attempts }}
       reason: ${{ steps.budget.outputs.reason }}
@@ -70,16 +71,23 @@ jobs:
           EVENT: ${{ github.event_name }}
           NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
           REVIEW_HEAD: ${{ github.event.pull_request.head.repo.full_name }}
+          REVIEW_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           ISSUE_IS_PR: ${{ github.event.issue.pull_request != null }}
         run: |
           set -euo pipefail
           head="$REPO"
+          head_sha="${{ github.sha }}"
           if [ "$EVENT" = "pull_request_review_comment" ]; then
             head="$REVIEW_HEAD"
+            head_sha="$REVIEW_HEAD_SHA"
           elif [ "$ISSUE_IS_PR" = "true" ]; then
             head=$(gh api "repos/$REPO/pulls/$NUMBER" --jq '.head.repo.full_name')
+            # На issue_comment события pull_request нет, поэтому head SHA PR
+            # берём из API, а не из github.sha (это коммит основной ветки).
+            head_sha=$(gh api "repos/$REPO/pulls/$NUMBER" --jq '.head.sha')
           fi
-          echo "PR head repository: $head"
+          echo "PR head repository: $head, head sha: $head_sha"
+          echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
           if [ "$head" = "$REPO" ]; then
             echo "trusted=true" >> "$GITHUB_OUTPUT"
           else
@@ -258,7 +266,7 @@ jobs:
           AGENT_REASON: ${{ needs.opencode.outputs.reason }}
           AGENT_RESULT: ${{ needs.opencode.result }}
           ATTEMPTS: ${{ needs.budget.outputs.attempts }}
-          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SHA: ${{ needs.budget.outputs.head_sha || github.event.pull_request.head.sha || github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -278,7 +286,7 @@ jobs:
           case "$reason" in
             limit_exhausted)
               title="Предел запусков на этот PR исчерпан"
-              note="Запрос не дошёл до модели. Попыток в истории запусков: ${ATTEMPTS} при пределе ${PR_ATTEMPT_LIMIT}."
+              note="Запрос не дошёл до модели. Попыток в истории запусков: ${ATTEMPTS} при пределе ${PR_ATTEMPT_LIMIT}; отказы тоже остаются в истории."
               ;;
             timeout)
               title="Прогон агента остановлен по тайм-ауту"
@@ -286,7 +294,7 @@ jobs:
               ;;
             infra)
               title="Сбой подготовки прогона"
-              note="Нет ключа модели или не подготовлен инструмент; к коду и задаче это не относится."
+              note="Не удалось подтвердить бюджет, нет ключа модели или не подготовлен инструмент; к коду и задаче это не относится. Подробности в логе."
               ;;
             *)
               title="Агент завершился с ошибкой"
