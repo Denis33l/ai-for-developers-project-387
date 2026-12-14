@@ -3,15 +3,27 @@ import type { Booking } from "@app/api-client";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { Button } from "@/components/ui/button";
-import { formatMoscowDateTime, formatMoscowTime } from "@/lib/format";
+import { formatDuration, formatMoscowDateTime, formatMoscowTime } from "@/lib/format";
 import { useUpcomingBookings } from "@/queries/bookings";
 
+const MS_PER_MINUTE = 60_000;
+
 function BookingRow({ booking }: { booking: Booking }) {
+  const start = new Date(booking.dateStart);
+  const end = new Date(booking.dateEnd);
+  const durationMinutes = Math.round((end.getTime() - start.getTime()) / MS_PER_MINUTE);
+
   return (
     <li className="space-y-1 rounded-lg border p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="font-medium">{booking.meetingType.title}</p>
-        <p className="text-sm text-muted-foreground">{formatMoscowDateTime(booking.dateStart)}</p>
+        <p className="text-sm text-muted-foreground">
+          {formatMoscowDateTime(booking.dateStart)}
+          {" – "}
+          {formatMoscowTime(booking.dateEnd)}
+          {" · "}
+          {formatDuration(durationMinutes)}
+        </p>
       </div>
       <p className="text-sm">{booking.guest.name}</p>
       <p className="break-all text-sm text-muted-foreground">{booking.guest.email}</p>
