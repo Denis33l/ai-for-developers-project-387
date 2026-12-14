@@ -27,10 +27,12 @@
 - `apps/web/e2e` — браузерный тест Playwright на запущенном приложении
 - `playwright.config.ts` — конфигурация браузерного теста
 - `scripts/check-generated.mjs` — проверка актуальности генерации, включая новые файлы
+- `.agents/skills` — проектные скиллы; тот же набор доступен агенту на раннере GitHub Actions
 - `mise.toml` — версии инструментов и задачи
 - `hk.pkl` — Git-хуки
 - `release-please-config.json` и `.release-please-manifest.json` — настройки релизов
 - `.github/workflows/ci.yml` — CI
+- `.github/workflows/opencode.yml` — агент OpenCode по командам в issue и PR
 - `.github/workflows/release-please.yml` — release-PR по Conventional Commits
 
 ## Rules
@@ -45,6 +47,8 @@
 - Браузерный тест в `apps/web/e2e` работает с запущенными API и web и не подменяет ответы API бронирования; коды и тела ответов проверяются Zod-схемами из `@app/api-client/zod`.
 - Версии и `CHANGELOG.md` ведёт release-please по Conventional Commits; не правь их вручную.
 - Окно записи: 14 календарных дат сегодня…сегодня+13, `Europe/Moscow`, Пн–Пт 09:00–17:00 без праздников, шаг 15 минут.
+- Агента в GitHub Actions вызывают комментарием `/oc` или `/opencode` от владельца, участника или коллаборатора; боты и PR из форков прогон не запускают. Модель и набор команд заданы в `.github/workflows/opencode.yml`.
+- В `opencode.jsonc` используй `permission` (OpenCode 1) — на раннере запускается именно он. Поле `permissions` из OpenCode 2 там падает с ошибкой.
 
 ## Agent skills
 
