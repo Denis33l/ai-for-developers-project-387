@@ -105,10 +105,21 @@ jobs:
             echo "allowed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          attempts=$(gh run list --repo "$REPO" --workflow opencode.yml --limit 100 \
+          err=$(mktemp)
+          if ! history=$(gh run list --repo "$REPO" --workflow opencode.yml --limit 100 \
             --json displayTitle,conclusion,attempt \
-            --jq '.[] | [.displayTitle, .conclusion, .attempt] | @tsv' \
-            | awk -v title="OpenCode #$NUMBER" '$1 == title && $2 != "skipped" { total += $3 } END { print total + 0 }')
+            --jq '.[] | [.displayTitle, .conclusion, .attempt] | @tsv' 2> "$err"); then
+            echo "::error::Не удалось прочитать историю запусков; бюджет не подтверждён"
+            cat "$err" >&2 || true
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            echo "reason=infra" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Поля разделены табуляцией: displayTitle содержит пробел,
+          # и awk без -F'\t' принял бы "OpenCode" за отдельное поле.
+          attempts=$(printf '%s\n' "$history" \
+            | awk -F'\t' -v title="OpenCode #$NUMBER" \
+              '$1 == title && $2 != "skipped" { total += $3 } END { print total + 0 }')
           echo "attempts=$attempts" >> "$GITHUB_OUTPUT"
           echo "Попытки на PR #$NUMBER: $attempts из $PR_ATTEMPT_LIMIT"
           if [ "$attempts" -le "$PR_ATTEMPT_LIMIT" ]; then

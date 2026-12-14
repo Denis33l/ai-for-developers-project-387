@@ -149,7 +149,9 @@ jobs:
   # у задания review его нет. Токен агента не может оставить комментарий сам.
   publish:
     needs: review
-    if: always()
+    # Публикуем только если ревью действительно запускалось: черновик и PR
+    # из форка его пропускают, и комментарий «текста нет» там не нужен.
+    if: always() && needs.review.result != 'skipped'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
