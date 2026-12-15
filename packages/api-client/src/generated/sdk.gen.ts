@@ -58,6 +58,6 @@ export const apiCreateMeetingType = <ThrowOnError extends boolean = false>(optio
 });
 
 /**
- * Возвращает свободные слоты типа встречи на всё 14-дневное окно.
+ * Возвращает на всё 14-дневное окно свободные слоты и занятые интервалы каждого дня.
  */
 export const apiListSlots = <ThrowOnError extends boolean = false>(options: Options<ApiListSlotsData, ThrowOnError>): RequestResult<ApiListSlotsResponses, ApiListSlotsErrors, ThrowOnError> => (options.client ?? client).get<ApiListSlotsResponses, ApiListSlotsErrors, ThrowOnError>({ url: '/api/meeting-types/{meetingTypeId}/slots', ...options });

@@ -3,6 +3,14 @@
 import * as z from 'zod';
 
 /**
+ * Занятый интервал дня: полуинтервал [dateStart, dateEnd) одной Booking без данных Guest.
+ */
+export const zBusyInterval = z.object({
+    dateStart: z.iso.datetime(),
+    dateEnd: z.iso.datetime()
+});
+
+/**
  * Код ошибки API.
  */
 export const zErrorCode = z.enum([
@@ -111,11 +119,12 @@ export const zSlot = z.object({
 });
 
 /**
- * День календаря записи: дата в Europe/Moscow и свободные слоты дня.
+ * День календаря записи: дата в Europe/Moscow, свободные слоты и занятые интервалы дня.
  */
 export const zDaySlots = z.object({
     date: z.iso.date(),
-    slots: z.array(zSlot)
+    slots: z.array(zSlot),
+    busy: z.array(zBusyInterval)
 });
 
 /**

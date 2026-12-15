@@ -131,7 +131,7 @@ paths:
   /api/meeting-types/{meetingTypeId}/slots:
     get:
       operationId: Api_listSlots
-      description: Возвращает свободные слоты типа встречи на всё 14-дневное окно.
+      description: Возвращает на всё 14-дневное окно свободные слоты и занятые интервалы каждого дня.
       parameters:
         - name: meetingTypeId
           in: path
@@ -189,6 +189,21 @@ components:
           format: date-time
           description: Момент создания брони, UTC.
       description: 'Booking: запись Guest на Meeting Type в конкретный Slot.'
+    BusyInterval:
+      type: object
+      required:
+        - dateStart
+        - dateEnd
+      properties:
+        dateStart:
+          type: string
+          format: date-time
+          description: Начало занятого интервала, UTC.
+        dateEnd:
+          type: string
+          format: date-time
+          description: Конец занятого интервала, UTC.
+      description: 'Занятый интервал дня: полуинтервал [dateStart, dateEnd) одной Booking без данных Guest.'
     CreateBookingRequest:
       type: object
       required:
@@ -232,6 +247,7 @@ components:
       required:
         - date
         - slots
+        - busy
       properties:
         date:
           type: string
@@ -242,7 +258,12 @@ components:
           items:
             $ref: '#/components/schemas/Slot'
           description: Свободные слоты дня по возрастанию; может быть пустым.
-      description: 'День календаря записи: дата в Europe/Moscow и свободные слоты дня.'
+        busy:
+          type: array
+          items:
+            $ref: '#/components/schemas/BusyInterval'
+          description: 'Занятые интервалы дня по возрастанию dateStart; может быть пустым. Содержат только время: без данных Guest и без признака типа встречи.'
+      description: 'День календаря записи: дата в Europe/Moscow, свободные слоты и занятые интервалы дня.'
     ErrorBody:
       type: object
       required:

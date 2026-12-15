@@ -11,9 +11,15 @@ export type Slot = {
   dateEnd: string;
 };
 
+export type BusyInterval = {
+  dateStart: string;
+  dateEnd: string;
+};
+
 export type DaySlots = {
   date: string;
   slots: Slot[];
+  busy: BusyInterval[];
 };
 
 function overlapsBooking(startMs: number, endMs: number, bookings: readonly Booking[]): boolean {
@@ -45,6 +51,24 @@ export function findFreeSlot(
   return null;
 }
 
+function busyIntervalsOf(
+  dayStartMs: number,
+  dayEndMs: number,
+  bookings: readonly Booking[],
+  nowMs: number,
+): BusyInterval[] {
+  return bookings
+    .map((booking) => ({
+      dateStart: booking.dateStart,
+      dateEnd: booking.dateEnd,
+      startMs: new Date(booking.dateStart).getTime(),
+      endMs: new Date(booking.dateEnd).getTime(),
+    }))
+    .filter(({ startMs, endMs }) => endMs > nowMs && startMs < dayEndMs && dayStartMs < endMs)
+    .sort((left, right) => left.startMs - right.startMs)
+    .map(({ dateStart, dateEnd }) => ({ dateStart, dateEnd }));
+}
+
 export function calculateSlots(
   meetingType: MeetingType,
   bookings: readonly Booking[],
@@ -58,10 +82,11 @@ export function calculateSlots(
   for (let offset = 0; offset < BOOKING_WINDOW_DAYS; offset += 1) {
     const date = addCalendarDays(firstDate, offset);
     const slots: Slot[] = [];
+    const dayStartMs = moscowStartOfDay(date).getTime();
+    const dayEndMs = moscowStartOfDay(addCalendarDays(date, 1)).getTime();
+    const busy = busyIntervalsOf(dayStartMs, dayEndMs, bookings, nowMs);
 
     if (!isWeekend(date)) {
-      const dayStartMs = moscowStartOfDay(date).getTime();
-
       for (
         let minutes = WORKDAY_START_MINUTES;
         minutes + meetingType.durationMinutes <= WORKDAY_END_MINUTES;
@@ -84,7 +109,7 @@ export function calculateSlots(
       }
     }
 
-    days.push({ date, slots });
+    days.push({ date, slots, busy });
   }
 
   return days;

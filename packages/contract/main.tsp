@@ -38,7 +38,7 @@ namespace Api {
     @body body: MeetingType;
   } | BadRequestResponse;
 
-  @doc("Возвращает свободные слоты типа встречи на всё 14-дневное окно.")
+  @doc("Возвращает на всё 14-дневное окно свободные слоты и занятые интервалы каждого дня.")
   @get
   @route("/meeting-types/{meetingTypeId}/slots")
   op listSlots(@path @format("uuid") meetingTypeId: string): DaySlots[] | NotFoundResponse;
@@ -101,13 +101,18 @@ model MeetingTypeList {
   total: int32;
 }
 
-@doc("День календаря записи: дата в Europe/Moscow и свободные слоты дня.")
+@doc("День календаря записи: дата в Europe/Moscow, свободные слоты и занятые интервалы дня.")
 model DaySlots {
   @doc("Дата в часовом поясе Europe/Moscow.")
   date: plainDate;
 
   @doc("Свободные слоты дня по возрастанию; может быть пустым.")
   slots: Slot[];
+
+  @doc(
+    "Занятые интервалы дня по возрастанию dateStart; может быть пустым. Содержат только время: без данных Guest и без признака типа встречи."
+  )
+  busy: BusyInterval[];
 }
 
 @doc("Свободный слот: полуинтервал [dateStart, dateEnd).")
@@ -116,6 +121,15 @@ model Slot {
   dateStart: utcDateTime;
 
   @doc("Конец слота, UTC; равен dateStart + durationMinutes.")
+  dateEnd: utcDateTime;
+}
+
+@doc("Занятый интервал дня: полуинтервал [dateStart, dateEnd) одной Booking без данных Guest.")
+model BusyInterval {
+  @doc("Начало занятого интервала, UTC.")
+  dateStart: utcDateTime;
+
+  @doc("Конец занятого интервала, UTC.")
   dateEnd: utcDateTime;
 }
 
