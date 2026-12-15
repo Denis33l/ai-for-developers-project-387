@@ -1,3 +1,5 @@
+import type { MeetingType } from "@app/api-client";
+
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { MeetingTypeList } from "@/components/MeetingTypeList";
@@ -5,7 +7,7 @@ import { ShowMoreButton } from "@/components/ShowMoreButton";
 import { useMeetingTypes } from "@/queries/meeting-types";
 
 type MeetingTypesPanelProps = {
-  onSelect?: (meetingTypeId: string) => void;
+  onSelect?: (meetingType: MeetingType) => void;
   selectedId?: string | null;
 };
 

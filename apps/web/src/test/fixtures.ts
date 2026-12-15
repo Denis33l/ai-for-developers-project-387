@@ -1,4 +1,4 @@
-import type { Booking, DaySlots, MeetingType, Slot } from "@app/api-client";
+import type { Booking, BusyInterval, DaySlots, MeetingType, Slot } from "@app/api-client";
 
 export function makeMeetingType(overrides: Partial<MeetingType> = {}): MeetingType {
   return {
@@ -16,8 +16,12 @@ export function makeSlot(dateStart: string, durationMinutes = 30): Slot {
   };
 }
 
-export function makeDaySlots(date: string, slots: Slot[] = []): DaySlots {
-  return { date, slots };
+export function makeDaySlots(
+  date: string,
+  slots: Slot[] = [],
+  busy: BusyInterval[] = [],
+): DaySlots {
+  return { date, slots, busy };
 }
 
 export function makeBooking(overrides: Partial<Booking> = {}): Booking {

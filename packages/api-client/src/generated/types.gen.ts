@@ -35,6 +35,20 @@ export type Booking = {
 };
 
 /**
+ * Занятый интервал дня: полуинтервал [dateStart, dateEnd) одной Booking без данных Guest.
+ */
+export type BusyInterval = {
+    /**
+     * Начало занятого интервала, UTC.
+     */
+    dateStart: string;
+    /**
+     * Конец занятого интервала, UTC.
+     */
+    dateEnd: string;
+};
+
+/**
  * Запрос на создание Booking.
  */
 export type CreateBookingRequest = {
@@ -71,7 +85,7 @@ export type CreateMeetingTypeRequest = {
 };
 
 /**
- * День календаря записи: дата в Europe/Moscow и свободные слоты дня.
+ * День календаря записи: дата в Europe/Moscow, свободные слоты и занятые интервалы дня.
  */
 export type DaySlots = {
     /**
@@ -82,6 +96,10 @@ export type DaySlots = {
      * Свободные слоты дня по возрастанию; может быть пустым.
      */
     slots: Array<Slot>;
+    /**
+     * Занятые интервалы дня по возрастанию dateStart; может быть пустым. Содержат только время: без данных Guest и без признака типа встречи.
+     */
+    busy: Array<BusyInterval>;
 };
 
 /**

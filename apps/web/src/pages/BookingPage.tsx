@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 
-import type { Booking, Slot } from "@app/api-client";
+import type { Booking, MeetingType, Slot } from "@app/api-client";
 
 import { GuestBookingForm } from "@/components/GuestBookingForm";
 import { MeetingTypesPanel } from "@/components/MeetingTypesPanel";
@@ -50,6 +50,7 @@ function BookingDetails({ booking }: { booking: Booking }) {
 export function BookingPage() {
   const queryClient = useQueryClient();
   const [selectedMeetingTypeId, setSelectedMeetingTypeId] = useState<string | null>(null);
+  const [selectedDurationMinutes, setSelectedDurationMinutes] = useState(0);
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
   const [conflict, setConflict] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -61,8 +62,9 @@ export function BookingPage() {
     }
   }
 
-  function handleSelectMeetingType(meetingTypeId: string) {
-    setSelectedMeetingTypeId(meetingTypeId);
+  function handleSelectMeetingType(meetingType: MeetingType) {
+    setSelectedMeetingTypeId(meetingType.id);
+    setSelectedDurationMinutes(meetingType.durationMinutes);
     setSelectedSlot(null);
     setConflict(false);
     setNotice(null);
@@ -159,6 +161,7 @@ export function BookingPage() {
             {selectedMeetingTypeId ? (
               <SlotsCalendar
                 key={selectedMeetingTypeId}
+                durationMinutes={selectedDurationMinutes}
                 meetingTypeId={selectedMeetingTypeId}
                 onSelectSlot={handleSelectSlot}
                 selectedSlotStart={conflict ? null : (selectedSlot?.dateStart ?? null)}
