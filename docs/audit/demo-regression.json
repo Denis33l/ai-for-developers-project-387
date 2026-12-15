@@ -42,7 +42,7 @@
   ],
   "findings": [
     {
-      "fingerprint": "audit-slow-response-admin",
+      "fingerprint": "training-audit-slow-response-admin",
       "kind": "slow-response",
       "endpoint": "/admin",
       "title": "Медленный ответ «Админка» (/admin)",

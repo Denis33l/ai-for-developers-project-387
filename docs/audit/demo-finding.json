@@ -42,7 +42,7 @@
   ],
   "findings": [
     {
-      "fingerprint": "audit-slow-response-book",
+      "fingerprint": "training-audit-slow-response-book",
       "kind": "slow-response",
       "endpoint": "/book",
       "title": "Медленный ответ «Страница записи» (/book)",

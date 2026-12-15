@@ -106,12 +106,33 @@ test("учебные отчёты явно помечены как учебны�
   assert.equal(finding.demoCase, "finding");
   assert.equal(finding.appUrl, "https://example.test");
   assert.ok(finding.findings.length > 0);
-  assert.ok(finding.findings[0].fingerprint.length > 0);
+  assert.match(finding.findings[0].fingerprint, /^training-audit-/);
 
   assert.equal(regression.training, true);
   assert.equal(regression.demoCase, "regression");
   assert.ok(regression.findings.length > 0);
+  assert.match(regression.findings[0].fingerprint, /^training-audit-/);
   assert.notEqual(regression.findings[0].fingerprint, finding.findings[0].fingerprint);
+});
+
+test("отпечатки учебных находок не пересекаются с боевыми", async () => {
+  const finding = await loadDemoReport("finding");
+  const real = buildReport({
+    appUrl: "https://example.test",
+    slowThresholdMs: 3000,
+    endpoints: [measurement("/book", { timeMs: 4000 })],
+  });
+
+  const training = buildReport({
+    appUrl: "https://example.test",
+    slowThresholdMs: 3000,
+    training: true,
+    endpoints: [measurement("/book", { timeMs: 4000 })],
+  });
+
+  assert.notEqual(finding.findings[0].fingerprint, real.findings[0].fingerprint);
+  assert.match(training.findings[0].fingerprint, /^training-audit-/);
+  assert.notEqual(training.findings[0].fingerprint, real.findings[0].fingerprint);
 });
 
 test("collectAuditReport собирает реальный отчёт через curl на локальном сервере", async (t) => {

@@ -145,7 +145,7 @@ jobs:
           3. Для каждой находки возьми finding.fingerprint из отчёта. Найди все
              существующие issue по точной строке `audit-fingerprint: <fingerprint>`
              в теле:
-             gh issue list --state all --limit 200 --json number,title,state,url,labels,body --jq '.[] | select(.body != null and (.body | contains("audit-fingerprint: <fingerprint>"))) | {number,title,state,url,labels: [.labels[].name]}'
+             gh issue list --state all --limit 1000 --json number,title,state,url,labels,body --jq '.[] | select(.body != null and (.body | contains("audit-fingerprint: <fingerprint>"))) | {number,title,state,url,labels: [.labels[].name]}'
              (подставь fingerprint вместо <fingerprint>; это один вызов gh, без
              конвейера в оболочке). Проверь, что совпадение действительно по
              строке отпечатка, а не случайное слово.

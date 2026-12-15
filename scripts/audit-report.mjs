@@ -180,6 +180,12 @@ export function buildReport(input) {
     }
   }
 
+  if (input.training) {
+    for (const finding of findings) {
+      finding.fingerprint = `training-${finding.fingerprint}`;
+    }
+  }
+
   const status = allDown ? "no_data" : "ok";
   let summary;
   if (status === "no_data") {
