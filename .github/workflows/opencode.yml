@@ -379,6 +379,9 @@ jobs:
     timeout-minutes: 5
     permissions:
       issues: write
+      # Комментарий в pull request через GraphQL addComment требует
+      # права на pull request, одного issues: write недостаточно.
+      pull-requests: write
     steps:
       - name: Publish outcome
         env:
