@@ -12,6 +12,8 @@ on:
 
 permissions:
   contents: read
+  # Список коммитов PR для проверки сообщений берётся из API.
+  pull-requests: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -47,27 +49,35 @@ jobs:
 
       - name: Lint commit messages
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
           if [ "$EVENT" != "pull_request" ]; then
             pnpm exec commitlint --last --verbose
             exit 0
           fi
-          # Список коммитов PR считаем сами: на merge-коммите обновления ветки
-          # commitlint --from/--to проверяет всю историю и падает на старых
-          # коммитах. Merge-коммиты пропускаем, каждый message проверяем через stdin.
-          mapfile -t commits < <(git log --format=%H --no-merges "$BASE_SHA..$HEAD_SHA")
-          echo "Коммитов PR для проверки: ${#commits[@]}"
+          # Список коммитов PR берём из API: git log по диапазону на ветке,
+          # обновлённой merge-коммитом из main, в CI вернул всю историю.
+          # Merge-коммиты пропускаем, каждый message проверяем через stdin.
+          # Список берём отдельной командой: ошибка gh api должна валить шаг,
+          # а не давать пустой цикл. Проверка fail-closed: пустой список — ошибка.
+          shas=$(gh api "repos/$REPO/pulls/$PR_NUMBER/commits?per_page=100" --paginate \
+            --jq '.[] | select((.parents | length) == 1) | .sha')
+          if [ -z "$shas" ]; then
+            echo "::error::Не удалось получить коммиты PR или среди них нет обычных коммитов"
+            exit 1
+          fi
           failed=0
-          for sha in "${commits[@]}"; do
+          while read -r sha; do
             echo "Проверяем $sha"
-            if ! git log -1 --format=%B "$sha" | pnpm exec commitlint --verbose; then
+            if ! gh api "repos/$REPO/commits/$sha" --jq '.commit.message' \
+              | pnpm exec commitlint --verbose; then
               failed=1
             fi
-          done
+          done <<< "$shas"
           exit "$failed"
 
   # Независимая проверка работающей версии: отдельное задание без секретов,
