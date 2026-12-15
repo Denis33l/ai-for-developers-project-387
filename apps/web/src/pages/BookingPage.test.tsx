@@ -478,12 +478,22 @@ describe("BookingPage booking flow", () => {
     let slotsCalls = 0;
     const { calls } = stubFetch([
       MEETING_TYPES_ROUTE,
-      slotsRoute(() => {
-        slotsCalls += 1;
-        return slotsCalls === 1
-          ? [makeSlot(SLOT_START), makeSlot(NEXT_SLOT_START)]
-          : [makeSlot(NEXT_SLOT_START)];
-      }),
+      {
+        method: "GET",
+        path: SLOTS_PATH,
+        respond: () => {
+          slotsCalls += 1;
+          return jsonResponse(
+            slotsCalls === 1
+              ? makeWindow({ "2026-12-08": [makeSlot(SLOT_START), makeSlot(NEXT_SLOT_START)] })
+              : windowWithBusy(
+                  "2026-12-08",
+                  [makeSlot(NEXT_SLOT_START)],
+                  [{ dateStart: SLOT_START, dateEnd: NEXT_SLOT_START }],
+                ),
+          );
+        },
+      },
       {
         method: "POST",
         path: BOOKINGS_PATH,
@@ -519,7 +529,7 @@ describe("BookingPage booking flow", () => {
     expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
 
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: "09:00" })).not.toBeInTheDocument();
+      expect(slotsCalls).toBeGreaterThan(1);
     });
     expect(screen.getByRole("button", { name: "09:30" })).toBeInTheDocument();
 
@@ -772,6 +782,84 @@ describe("BookingPage busy starts", () => {
 
     expect(within(slots).queryByRole("button", { name: "09:00 занято" })).not.toBeInTheDocument();
     expect(within(slots).getByRole("button", { name: "09:15 занято" })).toBeDisabled();
+  });
+
+  it("marks the booked start as disabled after a 201 refetch", async () => {
+    const user = userEvent.setup();
+    let slotsCalls = 0;
+    stubFetch([
+      MEETING_TYPES_ROUTE,
+      {
+        method: "GET",
+        path: SLOTS_PATH,
+        respond: () => {
+          slotsCalls += 1;
+          return jsonResponse(
+            slotsCalls === 1
+              ? windowWithBusy(TUESDAY, [makeSlot(SLOT_START), makeSlot(NEXT_SLOT_START)], [])
+              : windowWithBusy(
+                  TUESDAY,
+                  [makeSlot(NEXT_SLOT_START)],
+                  [{ dateStart: SLOT_START, dateEnd: NEXT_SLOT_START }],
+                ),
+          );
+        },
+      },
+      { method: "POST", path: BOOKINGS_PATH, respond: () => jsonResponse(makeBooking(), 201) },
+    ]);
+
+    renderWithRouter(<BookingPage />);
+    const slots = await openTuesday(user);
+    await user.click(within(slots).getByRole("button", { name: "09:00" }));
+    await fillGuest(user);
+    await user.click(screen.getByRole("button", { name: "Подтвердить" }));
+
+    expect(await screen.findByText("Запись подтверждена")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "09:00 занято" })).toBeDisabled();
+    expect(slotsCalls).toBeGreaterThan(1);
+  });
+
+  it("keeps the raced start disabled after a 409 and preserves guest input", async () => {
+    const user = userEvent.setup();
+    let slotsCalls = 0;
+    stubFetch([
+      MEETING_TYPES_ROUTE,
+      {
+        method: "GET",
+        path: SLOTS_PATH,
+        respond: () => {
+          slotsCalls += 1;
+          return jsonResponse(
+            slotsCalls === 1
+              ? windowWithBusy(TUESDAY, [makeSlot(SLOT_START), makeSlot(NEXT_SLOT_START)], [])
+              : windowWithBusy(
+                  TUESDAY,
+                  [makeSlot(NEXT_SLOT_START)],
+                  [{ dateStart: SLOT_START, dateEnd: NEXT_SLOT_START }],
+                ),
+          );
+        },
+      },
+      {
+        method: "POST",
+        path: BOOKINGS_PATH,
+        respond: () =>
+          jsonResponse({ error: { code: "slot_not_available", message: "Занято" } }, 409),
+      },
+    ]);
+
+    renderWithRouter(<BookingPage />);
+    const slots = await openTuesday(user);
+    await user.click(within(slots).getByRole("button", { name: "09:00" }));
+    await fillGuest(user);
+    await user.click(screen.getByRole("button", { name: "Подтвердить" }));
+
+    expect(await screen.findByText(SLOT_UNAVAILABLE_MESSAGE)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "09:00 занято" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Обновить слоты" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Имя")).toHaveValue("Анна");
+    expect(screen.getByLabelText("Email")).toHaveValue("Anna@Example.COM");
+    expect(screen.getByLabelText("Комментарий")).toHaveValue("Позвоните за 5 минут");
   });
 
   it("keeps a day with only busy starts selectable without the empty-window message", async () => {
