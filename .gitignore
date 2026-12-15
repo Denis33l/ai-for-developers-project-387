@@ -14,3 +14,4 @@ playwright-report/
 .mise.local.toml
 .hk.local.pkl
 tsp-output/
+audit-reports/

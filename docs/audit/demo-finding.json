@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-01-01T00:00:00.000Z",
+  "appUrl": "https://call-booking-1lt6.onrender.com",
+  "source": "training-fixture",
+  "training": true,
+  "trainingNote": "Учебный отчёт с синтетической находкой. Не подтверждённый дефект приложения.",
+  "demoCase": "finding",
+  "status": "ok",
+  "summary": "Находок: 1. Учебная находка: медленный ответ страницы записи.",
+  "endpoints": [
+    {
+      "path": "/",
+      "label": "Главная страница",
+      "url": "https://call-booking-1lt6.onrender.com/",
+      "status": 200,
+      "timeMs": 180,
+      "sizeBytes": 1024,
+      "contentType": "text/html",
+      "ok": true
+    },
+    {
+      "path": "/book",
+      "label": "Страница записи",
+      "url": "https://call-booking-1lt6.onrender.com/book",
+      "status": 200,
+      "timeMs": 4200,
+      "sizeBytes": 1024,
+      "contentType": "text/html",
+      "ok": true
+    },
+    {
+      "path": "/api/health",
+      "label": "Health API",
+      "url": "https://call-booking-1lt6.onrender.com/api/health",
+      "status": 200,
+      "timeMs": 95,
+      "sizeBytes": 15,
+      "contentType": "application/json",
+      "ok": true
+    }
+  ],
+  "findings": [
+    {
+      "fingerprint": "audit-slow-response-book",
+      "kind": "slow-response",
+      "endpoint": "/book",
+      "title": "Медленный ответ «Страница записи» (/book)",
+      "problem": "Учебная находка: страница /book отвечала 4200 мс при пороге 3000 мс. Данные синтетические и не подтверждают дефект приложения.",
+      "suggestedAction": "Учебное действие: проверить время ответа /book и профилирование загрузки страницы. Решение о работе принимает человек.",
+      "evidence": {
+        "status": 200,
+        "timeMs": 4200,
+        "thresholdMs": 3000
+      }
+    }
+  ]
+}
