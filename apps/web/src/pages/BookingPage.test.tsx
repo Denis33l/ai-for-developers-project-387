@@ -9,6 +9,16 @@ import { renderWithRouter } from "@/test/render";
 
 import { BookingPage } from "./BookingPage";
 
+// Окно слотов в фикстурах фиксировано на декабрь 2026: время фиксируем до него, иначе старты считаются прошедшими.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-07T07:07:00.000Z"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const SLOTS_PATH = /^\/api\/meeting-types\/[^/]+\/slots$/;
 const WINDOW_DATES = [
   "2026-12-07",

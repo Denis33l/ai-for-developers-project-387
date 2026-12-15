@@ -74,17 +74,22 @@ export function SlotsCalendar({
     );
   }
 
-  const days = query.data.map((day) => ({
-    date: day.date,
-    slots: day.slots,
-    disabledStarts: disabledStartsOf({
+  const days = query.data.map((day) => {
+    // Кэш ответа может содержать старты, которые уже начались: доступен только строго будущий старт.
+    const freeSlots = day.slots.filter((slot) => Date.parse(slot.dateStart) > nowMs);
+
+    return {
       date: day.date,
-      slots: day.slots,
-      busy: day.busy,
-      durationMinutes,
-      nowMs,
-    }),
-  }));
+      slots: freeSlots,
+      disabledStarts: disabledStartsOf({
+        date: day.date,
+        slots: freeSlots,
+        busy: day.busy,
+        durationMinutes,
+        nowMs,
+      }),
+    };
+  });
   const hasFreeSlots = days.some((day) => day.slots.length > 0);
   const hasAnyStart = days.some((day) => day.slots.length > 0 || day.disabledStarts.length > 0);
 
