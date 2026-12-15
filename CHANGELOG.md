@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.0](https://github.com/Denis33l/ai-for-developers-project-387/compare/v0.5.0...v0.6.0) (2026-12-15)
+
+
+### Features
+
+* добавить аудит приложения по расписанию ([#44](https://github.com/Denis33l/ai-for-developers-project-387/issues/44)) ([c759694](https://github.com/Denis33l/ai-for-developers-project-387/commit/c75969401b7ccac95bdb91c0a8186da4f128267a))
+
+
+### Bug Fixes
+
+* развести отпечатки учебных и боевых находок ([#46](https://github.com/Denis33l/ai-for-developers-project-387/issues/46)) ([d66ea50](https://github.com/Denis33l/ai-for-developers-project-387/commit/d66ea50276866c600b484e79d2da0f3923e5e612))
+* убрать лишнее право аудита на чтение PR ([#44](https://github.com/Denis33l/ai-for-developers-project-387/issues/44)) ([b63d776](https://github.com/Denis33l/ai-for-developers-project-387/commit/b63d776b4a431fa25fcbbddc12a1b32e1367417e))
+* учебное исправление медленного ответа /admin ([#53](https://github.com/Denis33l/ai-for-developers-project-387/issues/53)) ([a7bd2a3](https://github.com/Denis33l/ai-for-developers-project-387/commit/a7bd2a3b9f0b170b1bfc55a89f94faf18bea3f52))
+
 ## [0.5.0](https://github.com/Denis33l/ai-for-developers-project-387/compare/v0.4.0...v0.5.0) (2026-12-15)
 
 
