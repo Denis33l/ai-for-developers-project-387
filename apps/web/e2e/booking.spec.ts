@@ -4,6 +4,7 @@ import {
   zApiCreateBookingResponse,
   zApiCreateMeetingTypeResponse,
   zApiListBookingsResponse,
+  zApiListSlotsResponse,
   zCreateBookingRequest,
 } from "@app/api-client/zod";
 
@@ -58,6 +59,8 @@ test("guest books a slot created in the admin page against the real API", async 
 
   const firstSlot = page.locator('[aria-label="Слоты дня"] button').first();
   await expect(firstSlot).toBeVisible();
+  const bookedTime = (await firstSlot.textContent())?.trim();
+  expect(bookedTime).toMatch(/^\d{2}:\d{2}$/);
   await firstSlot.click();
 
   await page.getByLabel("Имя").fill(guest.name);
@@ -67,6 +70,12 @@ test("guest books a slot created in the admin page against the real API", async 
   const createBookingResponsePromise = page.waitForResponse(
     (response) =>
       response.url().endsWith("/api/bookings") && response.request().method() === "POST",
+  );
+  // Первый GET слотов после отправки формы — перезапрос после 201.
+  const refetchedSlotsPromise = page.waitForResponse(
+    (response) =>
+      /\/api\/meeting-types\/[^/]+\/slots$/.test(new URL(response.url()).pathname) &&
+      response.request().method() === "GET",
   );
   await page.getByRole("button", { name: "Подтвердить" }).click();
 
@@ -82,6 +91,20 @@ test("guest books a slot created in the admin page against the real API", async 
 
   await expect(page.getByRole("status")).toContainText("Запись подтверждена");
   await expect(page.getByRole("heading", { name: "Детали записи" })).toBeVisible();
+
+  const refetchedSlots = zApiListSlotsResponse.parse(await (await refetchedSlotsPromise).json());
+  const bookedDay = refetchedSlots.find((day) =>
+    day.busy.some(
+      (interval) =>
+        interval.dateStart === booking.dateStart && interval.dateEnd === booking.dateEnd,
+    ),
+  );
+  expect(bookedDay).toBeDefined();
+  expect(bookedDay?.slots.some((slot) => slot.dateStart === booking.dateStart)).toBe(false);
+
+  const bookedStart = page.getByRole("button", { name: `${bookedTime} занято` });
+  await expect(bookedStart).toBeVisible();
+  await expect(bookedStart).toBeDisabled();
 
   await page.goto("/admin");
   const listBookingsResponsePromise = page.waitForResponse(
