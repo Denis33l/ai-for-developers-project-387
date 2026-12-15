@@ -4,6 +4,7 @@ import {
   zApiCreateBookingResponse,
   zApiCreateMeetingTypeResponse,
   zApiListBookingsResponse,
+  zApiListSlotsResponse,
   zCreateBookingRequest,
 } from "@app/api-client/zod";
 
@@ -20,6 +21,28 @@ async function selectMeetingType(page: Page, title: string) {
   }
 
   await meetingType.click();
+}
+
+// Свободный старт: кнопка слота без disabled (занятые старты disabled с подписью «занято»).
+const freeStarts = (page: Page) => page.locator('[aria-label="Слоты дня"] button:not([disabled])');
+
+// День с двумя и более свободными стартами: занятый старт перед свободным не должен ломать выбор.
+// День с одними занятыми стартами тоже aria-disabled="false", поэтому проверяем содержимое.
+async function selectDayWithFreeStarts(page: Page) {
+  const availableDays = page.locator('[aria-label="Дни записи"] button[aria-disabled="false"]');
+  const dayStarts = page.locator('[aria-label="Слоты дня"] button');
+  await expect(availableDays.first()).toBeVisible();
+
+  const dayCount = await availableDays.count();
+  for (let index = 0; index < dayCount; index += 1) {
+    await availableDays.nth(index).click();
+    await expect(dayStarts.first()).toBeVisible();
+    if ((await freeStarts(page).count()) >= 2) {
+      return;
+    }
+  }
+
+  throw new Error("В окне записи нет дня с двумя свободными стартами");
 }
 
 test("guest books a slot created in the admin page against the real API", async ({ page }) => {
@@ -50,15 +73,13 @@ test("guest books a slot created in the admin page against the real API", async 
   await page.goto("/book");
   await selectMeetingType(page, title);
 
-  const firstAvailableDay = page
-    .locator('[aria-label="Дни записи"] button[aria-disabled="false"]')
-    .first();
-  await expect(firstAvailableDay).toBeVisible();
-  await firstAvailableDay.click();
+  await selectDayWithFreeStarts(page);
 
-  const firstSlot = page.locator('[aria-label="Свободные слоты"] button').first();
-  await expect(firstSlot).toBeVisible();
-  await firstSlot.click();
+  const firstFreeStart = freeStarts(page).first();
+  await expect(firstFreeStart).toBeVisible();
+  const bookedTime = (await firstFreeStart.textContent())?.trim();
+  expect(bookedTime).toMatch(/^\d{2}:\d{2}$/);
+  await firstFreeStart.click();
 
   await page.getByLabel("Имя").fill(guest.name);
   await page.getByLabel("Email").fill(guest.email);
@@ -67,6 +88,12 @@ test("guest books a slot created in the admin page against the real API", async 
   const createBookingResponsePromise = page.waitForResponse(
     (response) =>
       response.url().endsWith("/api/bookings") && response.request().method() === "POST",
+  );
+  // Первый GET слотов после отправки формы — перезапрос после 201.
+  const refetchedSlotsPromise = page.waitForResponse(
+    (response) =>
+      /\/api\/meeting-types\/[^/]+\/slots$/.test(new URL(response.url()).pathname) &&
+      response.request().method() === "GET",
   );
   await page.getByRole("button", { name: "Подтвердить" }).click();
 
@@ -83,6 +110,39 @@ test("guest books a slot created in the admin page against the real API", async 
   await expect(page.getByRole("status")).toContainText("Запись подтверждена");
   await expect(page.getByRole("heading", { name: "Детали записи" })).toBeVisible();
 
+  const refetchedSlots = zApiListSlotsResponse.parse(await (await refetchedSlotsPromise).json());
+  const bookedDay = refetchedSlots.find((day) =>
+    day.busy.some(
+      (interval) =>
+        interval.dateStart === booking.dateStart && interval.dateEnd === booking.dateEnd,
+    ),
+  );
+  expect(bookedDay).toBeDefined();
+  expect(bookedDay?.slots.some((slot) => slot.dateStart === booking.dateStart)).toBe(false);
+
+  const bookedStart = page.getByRole("button", { name: `${bookedTime} занято` });
+  await expect(bookedStart).toBeVisible();
+  await expect(bookedStart).toBeDisabled();
+  await expect(bookedStart).toHaveText(bookedTime ?? "");
+
+  // Защита от повтора: занятый старт не попадает в число свободных и не становится выбранным.
+  await expect(freeStarts(page).filter({ hasText: bookedTime ?? "" })).toHaveCount(0);
+
+  // Занятый старт стоит раньше свободных: выбор следующего свободного старта не ломается.
+  const nextFreeStart = freeStarts(page).first();
+  await expect(nextFreeStart).toBeVisible();
+  const nextFreeTime = (await nextFreeStart.textContent())?.trim();
+  expect(nextFreeTime).toMatch(/^\d{2}:\d{2}$/);
+  expect(nextFreeTime).not.toBe(bookedTime);
+  expect((nextFreeTime ?? "") > (bookedTime ?? "")).toBe(true);
+  await nextFreeStart.click();
+  await expect(nextFreeStart).toHaveAttribute("aria-pressed", "true");
+
+  // Клик по занятому старту не меняет выбор: кнопка disabled, выбранным остаётся свободный старт.
+  await bookedStart.click({ force: true });
+  await expect(nextFreeStart).toHaveAttribute("aria-pressed", "true");
+  await expect(bookedStart).toBeDisabled();
+
   await page.goto("/admin");
   const listBookingsResponsePromise = page.waitForResponse(
     (response) => response.url().endsWith("/api/bookings") && response.request().method() === "GET",
@@ -94,8 +154,10 @@ test("guest books a slot created in the admin page against the real API", async 
   const bookings = zApiListBookingsResponse.parse(await listBookingsResponse.json());
   expect(bookings.some((item) => item.id === booking.id)).toBe(true);
 
+  // Строка ищется по уникальному названию типа: гость с тем же именем может остаться от прошлых запусков.
   const upcomingBookings = page.getByRole("list", { name: "Предстоящие встречи" });
-  await expect(upcomingBookings.getByText(title)).toBeVisible();
-  await expect(upcomingBookings.getByText(guest.name)).toBeVisible();
-  await expect(upcomingBookings.getByText(guest.email)).toBeVisible();
+  const bookingRow = upcomingBookings.getByRole("listitem").filter({ hasText: title });
+  await expect(bookingRow).toHaveCount(1);
+  await expect(bookingRow.getByText(guest.name)).toBeVisible();
+  await expect(bookingRow.getByText(guest.email)).toBeVisible();
 });

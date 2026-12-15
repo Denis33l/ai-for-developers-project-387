@@ -164,7 +164,7 @@ describe("GET /api/meeting-types/{meetingTypeId}/slots", () => {
 
     expect(response.statusCode).toBe(200);
     const days = zApiListSlotsResponse.parse(response.json());
-    expect(days[0]).toEqual({ date: "2026-12-07", slots: [] });
+    expect(days[0]).toEqual({ date: "2026-12-07", slots: [], busy: [] });
     expect(days[1]?.slots[0]).toEqual({
       dateStart: "2026-12-08T06:00:00.000Z",
       dateEnd: "2026-12-08T06:30:00.000Z",
@@ -194,5 +194,101 @@ describe("GET /api/meeting-types/{meetingTypeId}/slots", () => {
     const error = zErrorResponse.parse(response.json());
     expect(error.error.code).toBe("not_found");
     expect(error.error.message).toBe(NOT_FOUND_MESSAGE);
+  });
+});
+
+describe("GET /api/meeting-types/{meetingTypeId}/slots busy intervals", () => {
+  const GUEST = { name: "Анна", email: "anna@example.com", comment: "Секрет гостя" };
+
+  async function book(meetingTypeId: string, dateStart: string) {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/bookings",
+      payload: { meetingTypeId, dateStart, guest: GUEST },
+    });
+
+    expect(response.statusCode).toBe(201);
+  }
+
+  it("returns an empty busy list for a day without bookings", async () => {
+    const meetingType = await createMeetingType();
+
+    const response = await listSlots(meetingType.id);
+
+    const days = zApiListSlotsResponse.parse(response.json());
+    expect(days.every((day) => Array.isArray(day.busy) && day.busy.length === 0)).toBe(true);
+  });
+
+  it("exposes a booked interval in busy and removes its start from slots", async () => {
+    const meetingType = await createMeetingType(30);
+    await book(meetingType.id, "2026-12-08T06:00:00.000Z");
+
+    const response = await listSlots(meetingType.id);
+
+    expect(response.statusCode).toBe(200);
+    const days = zApiListSlotsResponse.parse(response.json());
+    const tomorrow = days.find((day) => day.date === "2026-12-08");
+    expect(tomorrow?.busy).toEqual([
+      { dateStart: "2026-12-08T06:00:00.000Z", dateEnd: "2026-12-08T06:30:00.000Z" },
+    ]);
+    expect(startsOf(tomorrow?.slots ?? [])).not.toContain("2026-12-08T06:00:00.000Z");
+  });
+
+  it("does not leak guest data, booking id or meeting type into busy", async () => {
+    const meetingType = await createMeetingType(30);
+    await book(meetingType.id, "2026-12-08T06:00:00.000Z");
+
+    const response = await listSlots(meetingType.id);
+    const body = response.body;
+
+    expect(body).not.toContain("Анна");
+    expect(body).not.toContain("anna@example.com");
+    expect(body).not.toContain("Секрет гостя");
+    expect(body).not.toContain(meetingType.title);
+    const tomorrow = zApiListSlotsResponse
+      .parse(response.json())
+      .find((day) => day.date === "2026-12-08");
+    expect(Object.keys(tomorrow?.busy[0] ?? {}).sort()).toEqual(["dateEnd", "dateStart"]);
+  });
+
+  it("treats a booking that ends exactly at the next start as adjacent", async () => {
+    const meetingType = await createMeetingType(30);
+    await book(meetingType.id, "2026-12-08T06:00:00.000Z");
+
+    const response = await listSlots(meetingType.id);
+
+    const tomorrow = zApiListSlotsResponse
+      .parse(response.json())
+      .find((day) => day.date === "2026-12-08");
+    expect(startsOf(tomorrow?.slots ?? [])).toContain("2026-12-08T06:30:00.000Z");
+  });
+
+  it("drops a booking from busy once its dateEnd is not in the future", async () => {
+    const meetingType = await createMeetingType(30);
+    await book(meetingType.id, "2026-12-08T06:00:00.000Z");
+    vi.setSystemTime(new Date("2026-12-08T06:30:00.000Z"));
+
+    const response = await listSlots(meetingType.id);
+
+    const tomorrow = zApiListSlotsResponse
+      .parse(response.json())
+      .find((day) => day.date === "2026-12-08");
+    expect(tomorrow?.busy).toEqual([]);
+  });
+
+  it("sorts busy intervals by dateStart", async () => {
+    const meetingType = await createMeetingType(30);
+    await book(meetingType.id, "2026-12-08T07:00:00.000Z");
+    await book(meetingType.id, "2026-12-08T06:00:00.000Z");
+
+    const response = await listSlots(meetingType.id);
+
+    const tomorrow = zApiListSlotsResponse
+      .parse(response.json())
+      .find((day) => day.date === "2026-12-08");
+    expect(tomorrow?.busy.map((interval) => interval.dateStart)).toEqual([
+      "2026-12-08T06:00:00.000Z",
+      "2026-12-08T07:00:00.000Z",
+    ]);
   });
 });
