@@ -183,7 +183,11 @@ jobs:
       needs.budget.outputs.trusted == 'true' &&
       needs.budget.outputs.allowed == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 50
+    env:
+      # Вызов CLI ограничен отдельно от задания; классификация считает порог
+      # timeout от этого значения.
+      AGENT_TIMEOUT_SECONDS: "2400"
     permissions:
       contents: read
       issues: write
@@ -256,7 +260,6 @@ jobs:
           COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
           NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
           THREAD_URL: ${{ github.server_url }}/${{ github.repository }}/issues/${{ github.event.issue.number || github.event.pull_request.number }}
-          AGENT_TIMEOUT_SECONDS: "960"
         run: |
           set -euo pipefail
           {
@@ -345,7 +348,7 @@ jobs:
             exit 0
           fi
           elapsed=$(( $(date +%s) - STARTED_AT ))
-          if [ "$elapsed" -ge 840 ]; then
+          if [ "$elapsed" -ge $(( AGENT_TIMEOUT_SECONDS - 30 )) ]; then
             echo "reason=timeout" >> "$GITHUB_OUTPUT"
           elif [ "$elapsed" -le 60 ]; then
             # Сбой в первые секунды после старта — обычно сбой запуска
