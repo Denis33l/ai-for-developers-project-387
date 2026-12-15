@@ -42,8 +42,6 @@ jobs:
     permissions:
       contents: read
       issues: write
-      # Нужно агенту только для чтения исправляющего PR при повторном появлении.
-      pull-requests: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
