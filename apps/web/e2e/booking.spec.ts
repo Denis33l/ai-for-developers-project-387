@@ -6,6 +6,7 @@ import {
   zApiListBookingsResponse,
   zApiListSlotsResponse,
   zCreateBookingRequest,
+  zErrorResponse,
 } from "@app/api-client/zod";
 
 function escapeRegExp(value: string): string {
@@ -45,14 +46,7 @@ async function selectDayWithFreeStarts(page: Page) {
   throw new Error("В окне записи нет дня с двумя свободными стартами");
 }
 
-test("guest books a slot created in the admin page against the real API", async ({ page }) => {
-  const title = `E2E консультация ${Date.now()}`;
-  const guest = {
-    name: "Тестовый Гость",
-    email: "e2e@example.com",
-    comment: "Сквозной сценарий без подмены API",
-  };
-
+async function createMeetingType(page: Page, title: string) {
   await page.goto("/admin");
   await page.getByLabel("Название").fill(title);
   await page.getByLabel("Описание").fill("Тип встречи для браузерного теста");
@@ -69,6 +63,25 @@ test("guest books a slot created in the admin page against the real API", async 
   const meetingType = zApiCreateMeetingTypeResponse.parse(await createMeetingTypeResponse.json());
   expect(meetingType.title).toBe(title);
   await expect(page.getByText(`Тип встречи «${title}» создан`)).toBeVisible();
+
+  return meetingType;
+}
+
+const moscowTime = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "Europe/Moscow",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+test("guest books a slot created in the admin page against the real API", async ({ page }) => {
+  const title = `E2E консультация ${Date.now()}`;
+  const guest = {
+    name: "Тестовый Гость",
+    email: "e2e@example.com",
+    comment: "Сквозной сценарий без подмены API",
+  };
+
+  const meetingType = await createMeetingType(page, title);
 
   await page.goto("/book");
   await selectMeetingType(page, title);
@@ -160,4 +173,96 @@ test("guest books a slot created in the admin page against the real API", async 
   await expect(bookingRow).toHaveCount(1);
   await expect(bookingRow.getByText(guest.name)).toBeVisible();
   await expect(bookingRow.getByText(guest.email)).toBeVisible();
+});
+
+test("second guest gets 409 for a slot booked concurrently and keeps the form", async ({
+  page,
+}) => {
+  const title = `E2E гонка ${Date.now()}`;
+  const firstGuest = {
+    name: "Первый Гость",
+    email: "first@example.com",
+    comment: "Занял слот через API",
+  };
+  const secondGuest = {
+    name: "Второй Гость",
+    email: "second@example.com",
+    comment: "Нажал подтвердить после занятия",
+  };
+
+  const meetingType = await createMeetingType(page, title);
+
+  await page.goto("/book");
+  const slotsResponsePromise = page.waitForResponse(
+    (response) =>
+      /\/api\/meeting-types\/[^/]+\/slots$/.test(new URL(response.url()).pathname) &&
+      response.request().method() === "GET",
+  );
+  await selectMeetingType(page, title);
+
+  const slotsResponse = await slotsResponsePromise;
+  expect(slotsResponse.status()).toBe(200);
+  const days = zApiListSlotsResponse.parse(await slotsResponse.json());
+  const dayIndex = days.findIndex((day) => day.slots.length >= 2);
+  expect(dayIndex).toBeGreaterThanOrEqual(0);
+  const day = days[dayIndex];
+  if (!day) {
+    throw new Error("В окне записи нет дня с двумя свободными стартами");
+  }
+
+  await page.locator('[aria-label="Дни записи"] button').nth(dayIndex).click();
+
+  const firstFreeStart = freeStarts(page).first();
+  await expect(firstFreeStart).toBeVisible();
+  const bookedTime = (await firstFreeStart.textContent())?.trim();
+  expect(bookedTime).toMatch(/^\d{2}:\d{2}$/);
+  await firstFreeStart.click();
+
+  const slot = day.slots[0];
+  if (!slot) {
+    throw new Error("У выбранного дня нет свободного старта");
+  }
+  expect(bookedTime).toBe(moscowTime.format(new Date(slot.dateStart)));
+
+  await page.getByLabel("Имя").fill(secondGuest.name);
+  await page.getByLabel("Email").fill(secondGuest.email);
+  await page.getByLabel("Комментарий").fill(secondGuest.comment);
+
+  // Первый гость занимает тот же слот через настоящий API, пока форма второго открыта.
+  const occupyResponse = await page.request.post("/api/bookings", {
+    data: {
+      meetingTypeId: meetingType.id,
+      dateStart: slot.dateStart,
+      guest: firstGuest,
+    },
+  });
+  expect(occupyResponse.status()).toBe(201);
+  const occupiedBooking = zApiCreateBookingResponse.parse(await occupyResponse.json());
+  expect(occupiedBooking.meetingType).toEqual({ id: meetingType.id, title });
+  expect(occupiedBooking.dateStart).toBe(slot.dateStart);
+
+  const createBookingResponsePromise = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/bookings") && response.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Подтвердить" }).click();
+
+  const conflictResponse = await createBookingResponsePromise;
+  expect(conflictResponse.status()).toBe(409);
+  const conflictBody = zErrorResponse.parse(await conflictResponse.json());
+  expect(conflictBody.error.code).toBe("slot_not_available");
+
+  await expect(page.getByRole("alert")).toContainText(
+    "Это время уже недоступно. Обновите список слотов и выберите другое.",
+  );
+  await expect(page.getByRole("button", { name: "Обновить слоты" })).toBeVisible();
+  await expect(page.getByLabel("Имя")).toHaveValue(secondGuest.name);
+  await expect(page.getByLabel("Email")).toHaveValue(secondGuest.email);
+  await expect(page.getByLabel("Комментарий")).toHaveValue(secondGuest.comment);
+
+  const busyStart = page.getByRole("button", { name: `${bookedTime} занято` });
+  await expect(busyStart).toBeVisible();
+  await expect(busyStart).toBeDisabled();
+  await expect(busyStart).toHaveText(bookedTime ?? "");
+  await expect(freeStarts(page).filter({ hasText: bookedTime ?? "" })).toHaveCount(0);
 });
