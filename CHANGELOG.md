@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/Denis33l/ai-for-developers-project-387/compare/v0.4.0...v0.5.0) (2026-12-15)
+
+
+### Features
+
+* занятые слоты как disabled в Booking Page ([#11](https://github.com/Denis33l/ai-for-developers-project-387/issues/11)) ([39aa2fd](https://github.com/Denis33l/ai-for-developers-project-387/commit/39aa2fd9722ec6d46866cf026c5d27fc8d34db6d)), closes [#24](https://github.com/Denis33l/ai-for-developers-project-387/issues/24) [#25](https://github.com/Denis33l/ai-for-developers-project-387/issues/25) [#26](https://github.com/Denis33l/ai-for-developers-project-387/issues/26) [#27](https://github.com/Denis33l/ai-for-developers-project-387/issues/27) [#28](https://github.com/Denis33l/ai-for-developers-project-387/issues/28)
+
 ## [0.4.0](https://github.com/Denis33l/ai-for-developers-project-387/compare/v0.3.0...v0.4.0) (2026-12-14)
 
 
