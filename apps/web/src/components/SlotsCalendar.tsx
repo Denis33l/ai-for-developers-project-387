@@ -1,18 +1,45 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { Slot } from "@app/api-client";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { isWeekendDate, formatMoscowDayLabel, formatMoscowTime } from "@/lib/format";
+import { disabledStartsOf } from "@/lib/slot-grid";
 import { cn } from "@/lib/utils";
 import { useSlots } from "@/queries/slots";
 
 type SlotsCalendarProps = {
   meetingTypeId: string;
+  durationMinutes: number;
   onSelectSlot?: (slot: Slot | null) => void;
   selectedSlotStart?: string | null;
 };
+
+type StartItem = {
+  dateStart: string;
+  dateEnd: string;
+  busy: boolean;
+};
+
+const NOW_REFRESH_INTERVAL_MS = 30 * 1000;
+
+// Текущее время для расчёта прошедших стартов; обновляется, чтобы старт не застревал как занятый после своего начала.
+function useNowMs(): number {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, NOW_REFRESH_INTERVAL_MS);
+
+    return () => {
+      clearInterval(timer);
+    };
+  }, []);
+
+  return nowMs;
+}
 
 function dayHint(date: string): string {
   return isWeekendDate(date) ? "Выходной день" : "Нет свободных слотов";
@@ -24,10 +51,12 @@ function dayHintId(date: string): string {
 
 export function SlotsCalendar({
   meetingTypeId,
+  durationMinutes,
   onSelectSlot,
   selectedSlotStart = null,
 }: SlotsCalendarProps) {
   const query = useSlots(meetingTypeId);
+  const nowMs = useNowMs();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   if (query.isPending) {
@@ -45,23 +74,43 @@ export function SlotsCalendar({
     );
   }
 
-  const days = query.data;
-  const hasAnySlots = days.some((day) => day.slots.length > 0);
+  const days = query.data.map((day) => ({
+    date: day.date,
+    slots: day.slots,
+    disabledStarts: disabledStartsOf({
+      date: day.date,
+      slots: day.slots,
+      busy: day.busy,
+      durationMinutes,
+      nowMs,
+    }),
+  }));
+  const hasFreeSlots = days.some((day) => day.slots.length > 0);
+  const hasAnyStart = days.some((day) => day.slots.length > 0 || day.disabledStarts.length > 0);
 
-  if (!hasAnySlots) {
+  if (!hasAnyStart) {
     return (
       <p className="text-sm text-muted-foreground">На ближайшие 14 дней свободных слотов нет</p>
     );
   }
 
   const selectedDay = days.find((day) => day.date === selectedDate);
-  const selectedSlots: Slot[] = selectedDay?.slots ?? [];
+  const selectedItems: StartItem[] = selectedDay
+    ? [
+        ...selectedDay.slots.map((slot) => ({ ...slot, busy: false })),
+        ...selectedDay.disabledStarts.map((start) => ({ ...start, busy: true })),
+      ].sort((left, right) => Date.parse(left.dateStart) - Date.parse(right.dateStart))
+    : [];
 
   return (
     <div className="space-y-5">
+      {hasFreeSlots ? null : (
+        <p className="text-sm text-muted-foreground">На ближайшие 14 дней свободных слотов нет</p>
+      )}
+
       <ul aria-label="Дни записи" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {days.map((day) => {
-          const disabled = day.slots.length === 0;
+          const disabled = day.slots.length === 0 && day.disabledStarts.length === 0;
           const selected = day.date === selectedDate;
           const hint = disabled ? dayHint(day.date) : null;
 
@@ -101,13 +150,28 @@ export function SlotsCalendar({
 
       {selectedDate ? (
         <div className="space-y-3">
-          <h3 className="text-sm font-medium">Свободные слоты</h3>
-          <ul aria-label="Свободные слоты" className="flex flex-wrap gap-2">
-            {selectedSlots.map((slot) => {
-              const selected = slot.dateStart === selectedSlotStart;
+          <h3 className="text-sm font-medium">Слоты дня</h3>
+          <ul aria-label="Слоты дня" className="flex flex-wrap gap-2">
+            {selectedItems.map((item) => {
+              if (item.busy) {
+                return (
+                  <li key={item.dateStart}>
+                    <button
+                      aria-label={`${formatMoscowTime(item.dateStart)} занято`}
+                      className="rounded-lg border bg-muted px-3 py-2 text-sm text-muted-foreground tabular-nums cursor-not-allowed line-through opacity-60"
+                      disabled
+                      type="button"
+                    >
+                      {formatMoscowTime(item.dateStart)}
+                    </button>
+                  </li>
+                );
+              }
+
+              const selected = item.dateStart === selectedSlotStart;
 
               return (
-                <li key={slot.dateStart}>
+                <li key={item.dateStart}>
                   <button
                     aria-pressed={selected}
                     className={cn(
@@ -115,12 +179,12 @@ export function SlotsCalendar({
                       selected && "border-primary ring-2 ring-primary/30",
                     )}
                     onClick={() => {
-                      onSelectSlot?.(slot);
+                      onSelectSlot?.({ dateStart: item.dateStart, dateEnd: item.dateEnd });
                     }}
-                    title={`${formatMoscowTime(slot.dateStart)}–${formatMoscowTime(slot.dateEnd)}`}
+                    title={`${formatMoscowTime(item.dateStart)}–${formatMoscowTime(item.dateEnd)}`}
                     type="button"
                   >
-                    {formatMoscowTime(slot.dateStart)}
+                    {formatMoscowTime(item.dateStart)}
                   </button>
                 </li>
               );
@@ -128,9 +192,7 @@ export function SlotsCalendar({
           </ul>
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          Выберите день, чтобы увидеть свободные слоты.
-        </p>
+        <p className="text-sm text-muted-foreground">Выберите день, чтобы увидеть слоты.</p>
       )}
     </div>
   );

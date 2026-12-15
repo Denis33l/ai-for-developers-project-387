@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 type MeetingTypeListProps = {
   items: MeetingType[];
-  onSelect?: (meetingTypeId: string) => void;
+  onSelect?: (meetingType: MeetingType) => void;
   selectedId?: string | null;
 };
 
@@ -38,7 +38,7 @@ export function MeetingTypeList({ items, onSelect, selectedId = null }: MeetingT
                   selected && "border-primary ring-2 ring-primary/30",
                 )}
                 onClick={() => {
-                  onSelect(item.id);
+                  onSelect(item);
                 }}
                 type="button"
               >

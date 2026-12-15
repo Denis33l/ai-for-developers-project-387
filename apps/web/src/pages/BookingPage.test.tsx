@@ -1,7 +1,7 @@
-import type { DaySlots, Slot } from "@app/api-client";
+import type { BusyInterval, DaySlots, Slot } from "@app/api-client";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { jsonResponse, stubFetch } from "@/test/fetch";
 import { makeBooking, makeDaySlots, makeMeetingType, makeSlot } from "@/test/fixtures";
@@ -164,7 +164,7 @@ describe("BookingPage", () => {
     expect(weekend).toHaveFocus();
     await user.click(weekend);
     expect(weekend).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByRole("list", { name: "Свободные слоты" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Слоты дня" })).not.toBeInTheDocument();
 
     const emptyWorkday = within(days).getByRole("button", { name: /^вт, 8 декабря$/ });
     expect(emptyWorkday).not.toBeDisabled();
@@ -177,7 +177,7 @@ describe("BookingPage", () => {
     await user.click(monday);
 
     expect(monday).toHaveAttribute("aria-pressed", "true");
-    const slots = screen.getByRole("list", { name: "Свободные слоты" });
+    const slots = screen.getByRole("list", { name: "Слоты дня" });
     expect(
       within(slots)
         .getAllByRole("button")
@@ -639,5 +639,173 @@ describe("BookingPage booking flow", () => {
     await waitFor(() => {
       expect(slotsCalls).toBeGreaterThan(callsBeforeReset);
     });
+  });
+});
+
+function windowWithBusy(date: string, slots: Slot[], busy: BusyInterval[]): DaySlots[] {
+  return WINDOW_DATES.map((windowDate) =>
+    windowDate === date ? makeDaySlots(windowDate, slots, busy) : makeDaySlots(windowDate, [], []),
+  );
+}
+
+describe("BookingPage busy starts", () => {
+  const TUESDAY = "2026-12-08";
+  const NOW_BEFORE_WINDOW = "2026-12-07T07:07:00.000Z";
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(NOW_BEFORE_WINDOW));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function openTuesday(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: /Консультация/ }));
+    await user.click(await screen.findByRole("button", { name: /^вт, 8 декабря$/ }));
+    return screen.getByRole("list", { name: "Слоты дня" });
+  }
+
+  it("shows starts overlapping a busy interval as disabled with the label «занято»", async () => {
+    const user = userEvent.setup();
+    // Бронь 09:00–09:30 по Москве (06:00–06:30 UTC): 09:00 занят, 09:15 пересекается частично.
+    stubFetch([
+      MEETING_TYPES_ROUTE,
+      {
+        method: "GET",
+        path: SLOTS_PATH,
+        respond: () =>
+          jsonResponse(
+            windowWithBusy(
+              TUESDAY,
+              [makeSlot(NEXT_SLOT_START), makeSlot("2026-12-08T07:00:00.000Z")],
+              [{ dateStart: SLOT_START, dateEnd: NEXT_SLOT_START }],
+            ),
+          ),
+      },
+    ]);
+
+    renderWithRouter(<BookingPage />);
+    const slots = await openTuesday(user);
+
+    const nineOClock = within(slots).getByRole("button", { name: "09:00 занято" });
+    expect(nineOClock).toBeDisabled();
+    expect(within(slots).getByRole("button", { name: "09:15 занято" })).toBeDisabled();
+    expect(within(slots).getByRole("button", { name: "09:30" })).toBeEnabled();
+  });
+
+  it("does not select a busy start on click", async () => {
+    const user = userEvent.setup();
+    stubFetch([
+      MEETING_TYPES_ROUTE,
+      {
+        method: "GET",
+        path: SLOTS_PATH,
+        respond: () =>
+          jsonResponse(
+            windowWithBusy(
+              TUESDAY,
+              [makeSlot(NEXT_SLOT_START)],
+              [{ dateStart: SLOT_START, dateEnd: NEXT_SLOT_START }],
+            ),
+          ),
+      },
+    ]);
+
+    renderWithRouter(<BookingPage />);
+    const slots = await openTuesday(user);
+
+    await user.click(within(slots).getByRole("button", { name: "09:00 занято" }));
+
+    expect(screen.queryByLabelText("Имя")).not.toBeInTheDocument();
+    expect(screen.getByText("Выберите свободный слот, чтобы записаться.")).toBeInTheDocument();
+  });
+
+  it("keeps a start that begins exactly when a busy interval ends available", async () => {
+    const user = userEvent.setup();
+    stubFetch([
+      MEETING_TYPES_ROUTE,
+      {
+        method: "GET",
+        path: SLOTS_PATH,
+        respond: () =>
+          jsonResponse(
+            windowWithBusy(
+              TUESDAY,
+              [makeSlot(NEXT_SLOT_START)],
+              [{ dateStart: SLOT_START, dateEnd: NEXT_SLOT_START }],
+            ),
+          ),
+      },
+    ]);
+
+    renderWithRouter(<BookingPage />);
+    const slots = await openTuesday(user);
+
+    await user.click(within(slots).getByRole("button", { name: "09:30" }));
+
+    expect(await screen.findByLabelText("Имя")).toBeInTheDocument();
+  });
+
+  it("does not show past starts as disabled", async () => {
+    const user = userEvent.setup();
+    vi.setSystemTime(new Date("2026-12-08T06:10:00.000Z"));
+    stubFetch([
+      MEETING_TYPES_ROUTE,
+      {
+        method: "GET",
+        path: SLOTS_PATH,
+        respond: () =>
+          jsonResponse(
+            windowWithBusy(
+              TUESDAY,
+              [makeSlot("2026-12-08T07:00:00.000Z")],
+              [{ dateStart: SLOT_START, dateEnd: NEXT_SLOT_START }],
+            ),
+          ),
+      },
+    ]);
+
+    renderWithRouter(<BookingPage />);
+    const slots = await openTuesday(user);
+
+    expect(within(slots).queryByRole("button", { name: "09:00 занято" })).not.toBeInTheDocument();
+    expect(within(slots).getByRole("button", { name: "09:15 занято" })).toBeDisabled();
+  });
+
+  it("keeps a day with only busy starts selectable without the empty-window message", async () => {
+    const user = userEvent.setup();
+    // Весь рабочий день 09:00–17:00 по Москве занят: свободных стартов нет.
+    stubFetch([
+      MEETING_TYPES_ROUTE,
+      {
+        method: "GET",
+        path: SLOTS_PATH,
+        respond: () =>
+          jsonResponse(
+            windowWithBusy(
+              TUESDAY,
+              [],
+              [{ dateStart: SLOT_START, dateEnd: "2026-12-08T14:00:00.000Z" }],
+            ),
+          ),
+      },
+    ]);
+
+    renderWithRouter(<BookingPage />);
+    await user.click(await screen.findByRole("button", { name: /Консультация/ }));
+
+    const days = await screen.findByRole("list", { name: "Дни записи" });
+    const tuesday = within(days).getByRole("button", { name: /^вт, 8 декабря$/ });
+    expect(tuesday).toHaveAttribute("aria-disabled", "false");
+    expect(screen.getByText("На ближайшие 14 дней свободных слотов нет")).toBeInTheDocument();
+
+    await user.click(tuesday);
+
+    const slots = screen.getByRole("list", { name: "Слоты дня" });
+    expect(within(slots).getByRole("button", { name: "09:00 занято" })).toBeDisabled();
+    expect(within(slots).getByRole("button", { name: "16:30 занято" })).toBeDisabled();
+    expect(within(slots).queryByRole("button", { name: /^\d{2}:\d{2}$/ })).not.toBeInTheDocument();
   });
 });

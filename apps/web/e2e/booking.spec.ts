@@ -56,7 +56,7 @@ test("guest books a slot created in the admin page against the real API", async 
   await expect(firstAvailableDay).toBeVisible();
   await firstAvailableDay.click();
 
-  const firstSlot = page.locator('[aria-label="Свободные слоты"] button').first();
+  const firstSlot = page.locator('[aria-label="Слоты дня"] button').first();
   await expect(firstSlot).toBeVisible();
   await firstSlot.click();
 
