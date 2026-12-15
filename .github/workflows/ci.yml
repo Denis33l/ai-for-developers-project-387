@@ -52,15 +52,23 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          # На pull_request проверяем коммиты PR, а не временный merge-коммит:
-          # иначе формат сообщений до мержа не проверяется вовсе.
-          # Вызываем commitlint напрямую: скрипт package.json содержит --last,
-          # который нельзя сочетать с --from/--to.
-          if [ "$EVENT" = "pull_request" ]; then
-            pnpm exec commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose
-          else
+          if [ "$EVENT" != "pull_request" ]; then
             pnpm exec commitlint --last --verbose
+            exit 0
           fi
+          # Список коммитов PR считаем сами: на merge-коммите обновления ветки
+          # commitlint --from/--to проверяет всю историю и падает на старых
+          # коммитах. Merge-коммиты пропускаем, каждый message проверяем через stdin.
+          mapfile -t commits < <(git log --format=%H --no-merges "$BASE_SHA..$HEAD_SHA")
+          echo "Коммитов PR для проверки: ${#commits[@]}"
+          failed=0
+          for sha in "${commits[@]}"; do
+            echo "Проверяем $sha"
+            if ! git log -1 --format=%B "$sha" | pnpm exec commitlint --verbose; then
+              failed=1
+            fi
+          done
+          exit "$failed"
 
   # Независимая проверка работающей версии: отдельное задание без секретов,
   # выгружает именно head PR, а не merge-коммит, и оставляет артефакт с trace.
