@@ -62,18 +62,22 @@ jobs:
           # Список коммитов PR берём из API: git log по диапазону на ветке,
           # обновлённой merge-коммитом из main, в CI вернул всю историю.
           # Merge-коммиты пропускаем, каждый message проверяем через stdin.
+          # Список берём отдельной командой: ошибка gh api должна валить шаг,
+          # а не давать пустой цикл. Проверка fail-closed: пустой список — ошибка.
+          shas=$(gh api "repos/$REPO/pulls/$PR_NUMBER/commits?per_page=100" --paginate \
+            --jq '.[] | select((.parents | length) == 1) | .sha')
+          if [ -z "$shas" ]; then
+            echo "::error::Не удалось получить коммиты PR или среди них нет обычных коммитов"
+            exit 1
+          fi
           failed=0
           while read -r sha; do
-            if [ -z "$sha" ]; then
-              continue
-            fi
             echo "Проверяем $sha"
             if ! gh api "repos/$REPO/commits/$sha" --jq '.commit.message' \
               | pnpm exec commitlint --verbose; then
               failed=1
             fi
-          done < <(gh api "repos/$REPO/pulls/$PR_NUMBER/commits?per_page=100" --paginate \
-            --jq '.[] | select((.parents | length) == 1) | .sha')
+          done <<< "$shas"
           exit "$failed"
 
   # Независимая проверка работающей версии: отдельное задание без секретов,
