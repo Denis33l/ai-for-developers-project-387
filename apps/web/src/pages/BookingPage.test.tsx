@@ -542,6 +542,7 @@ describe("BookingPage booking flow", () => {
       expect(slotsCalls).toBeGreaterThan(1);
     });
     expect(screen.getByRole("button", { name: "09:30" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "09:00 занято" })).toBeDisabled();
 
     const callsBeforeRefresh = slotsCalls;
     await user.click(screen.getByRole("button", { name: "Обновить слоты" }));
