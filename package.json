@@ -9,7 +9,7 @@
     "lint": "oxlint --deny-warnings . && oxfmt --check .",
     "lint:fix": "oxlint --fix . && oxfmt .",
     "typecheck": "pnpm -r --if-present run typecheck",
-    "test": "pnpm -r --if-present run test",
+    "test": "pnpm -r --if-present run test && node --test scripts/audit-report.test.mjs",
     "test:e2e": "playwright test",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:generated && pnpm test:e2e",
     "check:generated": "node scripts/check-generated.mjs",
